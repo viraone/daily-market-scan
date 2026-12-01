@@ -1020,7 +1020,7 @@
       h("span", { class: "fk-state " + state }, h("i", { class: "fk-dot" }), String(d.session || "")));
     const main = h("div", { class: "fk-main" },
       h("div", { class: "fk-hero" }, h("div", { class: "fk-price", text: px(price) }), ratio == null ? null : h("span", { class: "fk-chg " + cls, text: chipText }), useEst ? h("span", { class: "fk-est", title: "Estimated from " + est.symbol + "'s trades, not a " + q.sym + " trade", text: "Estimate" }) : null),
-      h("p", { class: "fk-sub", text: useEst ? "Estimated from " + est.symbol + "'s latest " + String(est.session || "").toLowerCase() + " trade · " + flkrWhen(est.time) : night ? "Overnight · indicative midpoint of the live bid and ask" : (d.last ? d.last.session + " · last trade " + flkrWhen(d.last.time) + (d.last.src === "live" ? " (IEX, real time)" : "") : "No trade yet") }),
+      h("p", { class: "fk-sub", text: useEst ? "Estimated from " + est.symbol + "'s latest " + String(est.session || "").toLowerCase() + " trade · " + flkrWhen(est.time) : night ? "Overnight · indicative midpoint of the live bid and ask" : (d.last ? d.last.session + " · last trade " + flkrWhen(d.last.time) + (d.last.src === "live" ? " (IEX, real time)" : d.last.src === "overnight" ? " (overnight venue, 15 min behind)" : "") : "No trade yet") }),
       close != null ? h("p", { class: "fk-sub fk-muted", text: "Change is from the regular close of " + px(close) + (d.close.date ? ", " + dayLabel(d.close.date) : "") }) : null);
     const nightBox = useEst ? flkrEstimate(d, est, d.overnight) : (night ? flkrNight(night) : null);
     if (nightBox) main.append(nightBox);

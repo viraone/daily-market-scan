@@ -706,7 +706,7 @@
   /* ---- Price cards at the top of the scan page, side by side: one per stock in QUOTES. Each reads its own file (see tools/flkr_quote.py, tools/publish_flkr.py).
      To add a stock: add it to SYMBOLS in tools/flkr_quote.py and QUOTES in tools/publish_flkr.py, then add a line here. korea: the fund follows the Seoul market. ---- */
   const QUOTE_BASE = PUBLIC ? "https://raw.githubusercontent.com/viraone/daily-market-scan/quotes/" : "";
-  const QUOTES = [{ sym: "SOFI", file: "sofi.json" }, { sym: "AMTM", file: "amtm.json" }, { sym: "SOXQ", file: "soxq.json" }].map(q => Object.assign(q, { el: null, data: null, failed: false, range: "d1" }));
+  const QUOTES = [{ sym: "SOFI", file: "sofi.json" }, { sym: "AMTM", file: "amtm.json" }, { sym: "SEMI", file: "semi.json" }].map(q => Object.assign(q, { el: null, data: null, failed: false, range: "d1" }));
   const FK = { timer: null, hooked: false, gid: 0, row: null };
   const flkrN = v => (typeof v === "number" && isFinite(v) ? v : null);
   const FLKR_CSS = `

@@ -707,7 +707,7 @@
      To add a stock: add it to SYMBOLS in tools/flkr_quote.py and QUOTES in tools/publish_flkr.py, then add a line here. korea: the fund follows the Seoul market. ---- */
   const QUOTE_BASE = PUBLIC ? "https://raw.githubusercontent.com/viraone/daily-market-scan/quotes/" : "";
   const QUOTES = [{ sym: "SOFI", file: "sofi.json" }, { sym: "AMTM", file: "amtm.json" }, { sym: "SEMI", file: "semi.json" }].map(q => Object.assign(q, { el: null, data: null, failed: false, range: "d1" }));
-  const FK = { timer: null, hooked: false, gid: 0, row: null };
+  const FK = { timer: null, hooked: false, gid: 0, row: null, busy: false, lastPoll: 0, down: false };
   const flkrN = v => (typeof v === "number" && isFinite(v) ? v : null);
   const FLKR_CSS = `
 .fk-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px;margin-bottom:14px}
@@ -799,9 +799,9 @@
     st.textContent = FLKR_CSS;
     document.head.append(st);
   }
-  function flkrWhen(iso) {
+  function flkrWhen(iso, seconds) {
     if (!iso || isNaN(Date.parse(iso))) return "–";
-    return new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "2-digit" }) + " Seattle time";
+    return new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "2-digit", second: seconds ? "2-digit" : undefined }) + " Seattle time";
   }
   const flkrTime = t => new Date(t * 1000).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "2-digit" });
   const flkrDay = t => new Date(t * 1000).toLocaleString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });   // daily bars are stamped at midnight Eastern, the same date in UTC
@@ -890,7 +890,8 @@
       h("div", { class: "fk-foot" },
         k ? h("span", { class: "fk-chip" }, h("i", { class: "fk-dot" + (k.open ? " on" : "") }), "Seoul market " + (k.open ? "open" : "closed")) : null,
         h("span", { text: "Updated " + flkrWhen(d.builtAt) }),
-        h("span", { text: d.delayMinutes === 0 && d.last && d.last.src === "live" ? "Real-time trades from the IEX exchange · refreshes every " + (d.refreshSec ? d.refreshSec + " seconds" : "minute") : "Trades " + (d.delayMinutes || 15) + " min behind · refreshes every minute" }),
+        h("span", { text: d.delayMinutes === 0 && d.last && d.last.src === "live" ? "Real-time trades from the IEX exchange" + (q.checked ? "" : " · refreshes every minute") : "Trades " + (d.delayMinutes || 15) + " min behind · refreshes every minute" }),
+        q.checked ? h("span", { class: "fk-checked", text: flkrCheckedText(q.checked) }) : null,
         stale ? h("span", { class: "fk-chip warn", text: "Updater may be off: the newest update is over 20 minutes old" }) : null,
         q.failed ? h("span", { class: "fk-chip warn", text: "Last refresh failed; showing the previous numbers" }) : null),
       h("p", { class: "fk-fine", text: k ? "Seoul trades 9:00 AM to 3:30 PM Seoul time, which is " + k.openStr + " to " + k.closeStr + " Seattle time. The fund holds South Korean stocks, so its overnight price tends to follow how they trade there. Korean holidays are not accounted for. A record of prices, not advice."
@@ -950,10 +951,11 @@
     const svg = wrap.querySelector("svg"), curLine = svg.querySelector(".fk-cur"), dot = svg.querySelector(".fk-hdot"), tip = h("div", { class: "fk-tip" });
     tip.hidden = true;
     wrap.append(tip);
-    const hide = () => { tip.hidden = true; curLine.style.display = dot.style.display = "none"; };
+    const hide = () => { q.hover = null; tip.hidden = true; curLine.style.display = dot.style.display = "none"; };
     const show = ev => {
       const r = svg.getBoundingClientRect(), vx = (ev.clientX - r.left) / r.width * W;
       if (vx < L - 6 || vx > W - R + 6) return hide();
+      q.hover = { clientX: ev.clientX, clientY: ev.clientY };
       const i = Math.min(Math.max(Math.round((vx - L) / (W - L - R) * (n - 1)), 0), n - 1), p = P[i];
       curLine.setAttribute("x1", f1(X(i))); curLine.setAttribute("x2", f1(X(i))); curLine.style.display = "";
       dot.setAttribute("cx", f1(X(i))); dot.setAttribute("cy", f1(Y(p[1]))); dot.style.display = "";
@@ -965,6 +967,7 @@
       tip.style.left = (cx > br.width / 2 ? Math.max(0, cx - tip.offsetWidth - 14) : cx + 14) + "px";
     };
     svg.addEventListener("pointermove", show); svg.addEventListener("pointerdown", show); svg.addEventListener("pointerleave", hide);
+    wrap.restore = () => { if (q.hover) show(q.hover); };   // the card redraws as trades arrive; keep the tooltip under the pointer
     return [top, wrap, h("p", { class: "fk-note", text: notes[q.range] })];
   }
   function flkrChart(q, d) {
@@ -983,7 +986,11 @@
     if (!keys.length) return null;
     if (!series[q.range]) q.range = keys[0];
     const box = h("div", { class: "fk-chart" });
-    box.redraw = () => box.replaceChildren(...flkrChartParts(q, series, keys, box.redraw, box.clientWidth));   // drawn by paintQuote once the box is in the card, so it can be measured
+    box.redraw = () => {
+      box.replaceChildren(...flkrChartParts(q, series, keys, box.redraw, box.clientWidth));
+      const w = box.querySelector(".fk-svgwrap");
+      if (w && w.restore) w.restore();
+    };   // drawn by paintQuote once the box is in the card, so it can be measured
     return box;
   }
 
@@ -1020,7 +1027,7 @@
       h("span", { class: "fk-state " + state }, h("i", { class: "fk-dot" }), String(d.session || "")));
     const main = h("div", { class: "fk-main" },
       h("div", { class: "fk-hero" }, h("div", { class: "fk-price", text: px(price) }), ratio == null ? null : h("span", { class: "fk-chg " + cls, text: chipText }), useEst ? h("span", { class: "fk-est", title: "Estimated from " + est.symbol + "'s trades, not a " + q.sym + " trade", text: "Estimate" }) : null),
-      h("p", { class: "fk-sub", text: useEst ? "Estimated from " + est.symbol + "'s latest " + String(est.session || "").toLowerCase() + " trade · " + flkrWhen(est.time) : night ? "Overnight · indicative midpoint of the live bid and ask" : (d.last ? d.last.session + " · last trade " + flkrWhen(d.last.time) + (d.last.src === "live" ? " (IEX, real time)" : d.last.src === "overnight" ? " (overnight venue, 15 min behind)" : "") : "No trade yet") }),
+      h("p", { class: "fk-sub", text: useEst ? "Estimated from " + est.symbol + "'s latest " + String(est.session || "").toLowerCase() + " trade · " + flkrWhen(est.time) : night ? "Overnight · indicative midpoint of the live bid and ask" : (d.last ? d.last.session + " · last trade " + flkrWhen(d.last.time, d.last.src === "live") + (d.last.src === "live" ? " (IEX, real time)" : d.last.src === "overnight" ? " (overnight venue, 15 min behind)" : "") : "No trade yet") }),
       close != null ? h("p", { class: "fk-sub fk-muted", text: "Change is from the regular close of " + px(close) + (d.close.date ? ", " + dayLabel(d.close.date) : "") }) : null);
     const nightBox = useEst ? flkrEstimate(d, est, d.overnight) : (night ? flkrNight(night) : null);
     if (nightBox) main.append(nightBox);
@@ -1031,32 +1038,59 @@
     if (chart) chart.redraw();
   }
   /* ---- Real-time overlay. LIVE_URL is the Cloudflare Worker in worker/ (it holds the Alpaca key; the page never sees it).
-     Every 10 seconds it gives each stock's newest IEX trade; when that is newer than the published file's last trade, it replaces
+     Every second it gives each stock's newest IEX trade; when that is newer than the published file's last trade, it replaces
      the last price and widens the day's range and the chart. Empty LIVE_URL: the page uses only the published files. ---- */
   const LIVE_URL = "https://daily-scan-live.viraone.workers.dev";
+  const LIVE_MS = 1000, IDLE_MS = 30000;   // every second while stocks can trade, every 30 seconds otherwise
+  function marketHours(date) {
+    const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date).reduce((a, x) => (a[x.type] = x.value, a), {});
+    if (p.weekday === "Sat" || p.weekday === "Sun") return false;
+    const hm = (+p.hour) * 60 + (+p.minute);
+    return hm >= 240 && hm < 1200;
+  }
+  function flkrCheckedText(ms) {
+    const t = new Date(ms).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", second: "2-digit" });
+    return "Live price checked " + t + " (every " + (marketHours(new Date(ms)) ? "second" : "30 seconds") + ")";
+  }
   function applyLive(q) {
     const d = q.data, t = q.live;
-    if (!d || !t || !(flkrN(t.p) != null) || isNaN(Date.parse(t.t))) return;
-    if (d.last && Date.parse(t.t) <= Date.parse(d.last.time)) return;
+    if (!d || !t || !(flkrN(t.p) != null) || isNaN(Date.parse(t.t))) return false;
+    if (d.last && Date.parse(t.t) <= Date.parse(d.last.time)) return false;
     const when = Math.floor(Date.parse(t.t) / 1000), flag = t.session === "Market open" ? 0 : 1;
     d.last = { price: t.p, time: t.t, size: t.s, src: "live", session: t.session };
     d.delayMinutes = 0;
-    d.refreshSec = 10;
     if (d.close) { const amount = Math.round((t.p - d.close.price) * 100) / 100; d.change = { amount, percent: Math.round(amount / d.close.price * 10000) / 100 }; }
     for (const key of ["d1", "d5"]) {
       const c = d.chart && d.chart[key];
-      if (c && c.points.length && when > c.points[c.points.length - 1][0]) c.points.push([when, Math.round(t.p * 10000) / 10000, flag]);
+      if (c && c.points.length && when > c.points[c.points.length - 1][0]) {
+        const last = c.points[c.points.length - 1], point = [when, Math.round(t.p * 10000) / 10000, flag];
+        if (Math.floor(when / 300) === Math.floor(last[0] / 300)) c.points[c.points.length - 1] = point;
+        else c.points.push(point);
+      }
     }
     if (d.day && d.day.partial && t.session === "Market open") { d.day.high = Math.max(d.day.high, t.p); d.day.low = Math.min(d.day.low, t.p); d.day.close = t.p; }
+    return true;
   }
   async function pollLive() {
-    if (!LIVE_URL || document.hidden) return;
+    if (!LIVE_URL || document.hidden || FK.busy) return;
+    const now = Date.now();
+    if (!marketHours(new Date(now)) && now - FK.lastPoll < IDLE_MS) return;
+    FK.busy = true; FK.lastPoll = now;
     try {
-      const r = await fetch(LIVE_URL + "/?symbols=" + QUOTES.map(q => q.sym).join(","), { cache: "no-store" });
+      const r = await fetch(LIVE_URL + "/?symbols=" + QUOTES.map(q => q.sym).join(","), { cache: "no-store", signal: AbortSignal.timeout(5000) });
       if (!r.ok) throw new Error("status " + r.status);
-      const trades = (await r.json()).trades || {};
-      for (const q of QUOTES) { q.live = trades[q.sym] || null; applyLive(q); paintQuote(q); }
+      const body = await r.json(); const trades = body.trades || {};
+      for (const q of QUOTES) {
+        q.live = trades[q.sym] || null;
+        const changed = applyLive(q);
+        const first = body.ok !== false && !q.checked;
+        if (body.ok !== false) q.checked = Date.now();
+        if (changed || first) q.dirty = true;
+        if (q.dirty && !FK.down) { q.dirty = false; paintQuote(q); }
+        else if (q.el && q.el.isConnected && q.checked) { const el = q.el.querySelector(".fk-checked"); if (el) el.textContent = flkrCheckedText(q.checked); }
+      }
     } catch (err) { /* keep what is on the card; the published file still refreshes every minute */ }
+    finally { FK.busy = false; }
   }
   async function pollQuote(q) {
     try {
@@ -1093,12 +1127,15 @@
     clearInterval(FK.timer);
     FK.timer = setInterval(pollQuotes, 60000);
     clearInterval(FK.liveTimer);
-    if (LIVE_URL) FK.liveTimer = setInterval(pollLive, 10000);
+    if (LIVE_URL) FK.liveTimer = setInterval(pollLive, LIVE_MS);
     pollQuotes();
     pollLive();
     if (!FK.hooked) {
       FK.hooked = true;
       document.addEventListener("visibilitychange", () => { if (!document.hidden) pollQuotes(); });
+      // a redraw between a press and a release would lose the click, so cards wait while the pointer is down
+      FK.row.addEventListener("pointerdown", () => { FK.down = true; });
+      for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { FK.down = false; });
     }
     return FK.row;
   }

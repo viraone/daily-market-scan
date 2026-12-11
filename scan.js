@@ -1196,7 +1196,7 @@
     body.prepend(nav);
     const ld = lastDayCard(d);
     if (ld) body.prepend(ld);
-    const tt = trumpTradesCard(S.trump);
+    const tt = trumpPortfolioCard(S.portfolio, S.trump);
     if (tt) body.prepend(tt);
     if (!PUBLIC) body.prepend(liveBar());
     body.prepend(quotesRow());
@@ -1204,84 +1204,145 @@
     startLive();
   }
 
-  /* ----- Trump trades: SEC Form 4 filings for Trump and family ----- */
-  function trumpTradesCard(data) {
-    if (!data) return null;
-    const fmt = n => (n >= 1e9 ? "$" + (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? "$" + Math.round(n / 1e3) + "K" : "$" + n);
-    const fmtShares = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n));
-    const dayLabel = iso => (iso ? new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "–");
+  /* ----- Trump portfolio: SEC Form 4 stocks + live token prices + disclosed assets ----- */
+  function trumpPortfolioCard(pData, tData) {
+    if (!pData) return null;
+    const money = n => (n == null || !isFinite(n) ? "–" : n >= 1e9 ? "$" + (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? "$" + Math.round(n / 1e3) + "K" : "$" + n.toFixed(2));
+    const cnt = n => (n == null ? "–" : n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3).toLocaleString("en-US") + "K" : String(n));
+    const dayLabel = iso => (iso ? new Date(iso.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "–");
+    const chip = (text, color) => h("span", { style: "font-size:10.5px;font-weight:700;letter-spacing:.04em;border:1px solid var(--border);border-radius:999px;padding:2px 9px;color:" + (color || "var(--ink2)") + ";background:var(--wash);white-space:nowrap", text });
 
-    const currentPrice = data.currentPrice?.DJT || 0;
-    const holdings = data.holdings || [];
-    const transactions = data.transactions || [];
+    /* --- summary tiles --- */
+    const stocksValue = (pData.stocks || []).reduce((s, st) => s + (st.value || 0), 0);
+    const tile = (label, value, small) => h("div", { class: "sc-tile" }, h("div", { class: "k", text: label }), h("div", { class: "v" }, value), small ? h("small", { class: "sub", text: small }) : null);
+    const tiles = h("div", { class: "sc-tiles" },
+      tile("Stocks on file with the SEC", money(stocksValue), (pData.stocks && pData.stocks.length ? pData.stocks[0].symbol + " at today's live price (" + ((pData.stocks[0].priceAt || "").slice(11, 16)) + " UTC)" : "none priced")),
+      tile("Crypto positions", "see below", "$TRUMP / WLFI / $MELANIA priced live from CoinGecko; most affiliate tokens are locked"),
+      tile("Reported income, tax year 2024", "~$6B", "one-time crypto and media items (filing released Sep 2025)"),
+      tile("What can be counted exactly", "Filed counts + live prices", "Private appraisals, vesting schedules and off-chain deals are not public; every estimate is labelled.")
+    );
 
-    // Holdings summary cards
-    const totalValue = holdings.reduce((sum, hd) => sum + (hd.value || 0), 0);
-    const totalShares = holdings.reduce((sum, hd) => sum + (hd.shares || 0), 0);
+    /* --- stocks --- */
+    const stockRows = (pData.stocks || []).map(st => h("tr", {},
+      h("td", {}, h("b", { text: st.symbol })),
+      h("td", { title: st.name, text: st.holder }),
+      h("td", {}, chip(st.ownership)),
+      h("td", { class: "n", text: cnt(st.shares) }),
+      h("td", { class: "n" }, px(st.price), h("small", { class: "sub", style: "display:block", text: (st.priceSrc || "") + " · " + ((st.priceAt || "").slice(11, 16) || "") + " UTC" })),
+      h("td", { class: "n", style: "font-weight:650", text: money(st.value) }),
+      h("td", { style: "font-size:11.5px;color:var(--muted);max-width:260px;white-space:normal", text: st.basis })
+    ));
+    const stocksBlock = h("div", {},
+      h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "Stocks (SEC Form 4, priced live)"),
+      stockRows.length ? h("div", { class: "tablewrap" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Symbol", "Holder", "Ownership", "Shares", "Price now", "Value", "Basis"].map((t, i) => h("th", { class: [3, 4, 5].includes(i) ? "n" : "", text: t })))),
+        h("tbody", {}, stockRows))) : empty("No stock position priced right now."),
+      h("p", { class: "sub", style: "margin-top:6px", text: "Share counts are what the last Form 4 reports; later changes would appear in new filings. The price refreshes each time tools/trump_portfolio.py runs (it reads the same Alpaca feed as the cards above)." })
+    );
 
-    const holdingsCards = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:20px" },
-      h("div", { class: "card", style: "background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;border:none" },
-        h("div", { style: "font-size:12px;opacity:0.9;margin-bottom:8px" }, "Total Holdings Value"),
-        h("div", { style: "font-size:32px;font-weight:700" }, fmt(totalValue)),
-        h("div", { style: "font-size:12px;opacity:0.9;margin-top:8px" }, fmtShares(totalShares) + " shares · DJT @ " + px(currentPrice))
-      ),
-      ...holdings.map(hd => {
-        const value = hd.shares * currentPrice;
-        return h("div", { class: "card", style: "background:var(--surface);border:1px solid var(--border)" },
-          h("div", { style: "display:flex;justify-content:space-between;align-items:start;margin-bottom:12px" },
-            h("div", {},
-              h("div", { style: "font-size:14px;font-weight:650" }, hd.owner),
-              h("div", { style: "font-size:11px;color:var(--muted);margin-top:2px" }, hd.ownershipType)
-            ),
-            h("div", { style: "font-size:11px;color:var(--muted)" }, "Filed " + dayLabel(hd.filingDate))
+    /* --- crypto --- */
+    const cryptoCards = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px" },
+      ...(pData.crypto || []).map(tok => {
+        const chg = tok.change24h;
+        const chgTxt = chg == null ? "" : (chg > 0 ? "▲ +" : "▼ ") + chg.toFixed(1) + "% in 24h";
+        const potential = tok.price && tok.supplyTotal ? tok.supplyTotal * tok.price : null;
+        return h("div", { style: "border:1px solid var(--border);border-radius:12px;padding:14px 16px;background:var(--surface)" },
+          h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap" },
+            h("b", { style: "font-size:14px", text: tok.token }),
+            h("span", { style: "font-size:12px;font-weight:650;color:" + (chg == null ? "var(--ink2)" : chg > 0 ? "var(--up)" : "var(--down)"), text: chgTxt })
           ),
-          h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:12px" },
-            h("div", {},
-              h("div", { style: "font-size:11px;color:var(--muted)" }, "Shares"),
-              h("div", { style: "font-size:20px;font-weight:650" }, fmtShares(hd.shares))
-            ),
-            h("div", {},
-              h("div", { style: "font-size:11px;color:var(--muted)" }, "Value"),
-              h("div", { style: "font-size:20px;font-weight:650;color:var(--s1)" }, fmt(value))
-            )
-          )
+          h("div", { style: "display:flex;gap:18px;margin:10px 0 4px;flex-wrap:wrap" },
+            h("div", {}, h("div", { class: "sub", style: "margin:0;font-size:11px", text: "Price now" }), h("div", { style: "font-size:20px;font-weight:700", text: tok.price != null ? "$" + (tok.price < 0.01 ? tok.price.toFixed(5) : tok.price.toFixed(3)) : "–" })),
+            h("div", {}, h("div", { class: "sub", style: "margin:0;font-size:11px", text: "Circulating market cap" }), h("div", { style: "font-size:20px;font-weight:700", text: money(tok.circMarketCap) })),
+            h("div", {}, h("div", { class: "sub", style: "margin:0;font-size:11px", text: "Total supply" }), h("div", { style: "font-size:20px;font-weight:700", text: cnt(tok.supplyTotal) }))
+          ),
+          h("p", { style: "margin:8px 0 0;font-size:12px;line-height:1.5;white-space:normal", text: tok.affiliateStance }),
+          h("p", { class: "sub", style: "margin:8px 0 0;font-size:11.5px;white-space:normal", text: (potential != null ? "If every controlled token were free and sold at this price: " + money(potential) + ". It is not: locked tokens cannot be sold, and dumping would crash the price. " : "") + "Source: " + tok.source + "." })
         );
       })
     );
+    const cryptoBlock = h("div", {}, h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "Tokens (prices live from CoinGecko)"), cryptoCards);
 
-    // Transactions table
-    const rows = transactions.slice(0, 10).map(t => {
-      const typeColor = t.typeCode === "P" ? "var(--up)" : t.typeCode === "S" ? "var(--down)" : "var(--muted)";
-      const typeBg = t.typeCode === "P" ? "color-mix(in srgb,var(--up) 15%,transparent)" : t.typeCode === "S" ? "color-mix(in srgb,var(--down) 15%,transparent)" : "var(--wash)";
-      return h("tr", {},
-        h("td", { text: dayLabel(t.date) }),
-        h("td", {}, h("b", { text: t.symbol })),
-        h("td", { text: t.owner }),
-        h("td", {}, h("span", { style: "background:" + typeBg + ";color:" + typeColor + ";padding:3px 10px;border-radius:999px;font-size:11px;font-weight:650", text: t.type })),
-        h("td", { class: "n", text: fmtShares(t.shares) }),
-        h("td", { class: "n", text: t.price ? px(t.price) : "–" }),
-        h("td", { class: "n", text: t.value ? fmt(t.value) : "–" }),
-        h("td", { style: "font-size:11px;color:var(--muted);max-width:200px", text: t.note || "–" })
-      );
-    });
-
-    const head = ["Date", "Symbol", "Who", "Type", "Shares", "Price", "Value", "Note"];
-    const numeric = [4, 5, 6];
-
-    const transactionsTable = h("div", { class: "tablewrap" }, h("table", {},
-      h("thead", {}, h("tr", {}, head.map((t, i) => h("th", { class: numeric.includes(i) ? "n" : "", text: t })))),
-      h("tbody", {}, rows)
+    /* --- real estate --- */
+    const reRows = (pData.realEstate || []).map(pr => h("tr", {},
+      h("td", {}, h("b", { text: pr.name })),
+      h("td", { text: pr.where }),
+      h("td", { text: pr.type }),
+      h("td", { style: "font-size:12px;max-width:420px;white-space:normal", text: pr.note }),
+      h("td", {}, chip(pr.valueNote.includes("est") ? "estimate" : "not public"))
     ));
+    const reBlock = h("div", {},
+      h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "Property and club holdings (public record, not appraised)"),
+      h("div", { class: "tablewrap" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Property", "Where", "Type", "Notes", "Valuation"].map(t => h("th", { text: t })))),
+        h("tbody", {}, reRows))),
+      h("p", { class: "sub", style: "margin-top:6px", text: "None of these carry a public appraisal. Values quoted in the press vary wildly; nothing here pretends otherwise." })
+    );
+
+    /* --- licensing/IP --- */
+    const ipRows = (pData.ipIncome || []).map(ip => h("tr", {},
+      h("td", {}, h("b", { text: ip.stream })),
+      h("td", { style: "font-size:12.5px;white-space:normal", text: ip.detail }),
+      h("td", {}, chip(ip.label))
+    ));
+    const ipBlock = h("div", {},
+      h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "Licensing, brand and platform income"),
+      h("div", { class: "tablewrap" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Stream", "Detail", "Basis"].map(t => h("th", { text: t })))),
+        h("tbody", {}, ipRows)))
+    );
+
+    /* --- disclosure highlights --- */
+    const disRows = (pData.disclosure || []).map(dd => h("tr", {},
+      h("td", { style: "font-size:12px;white-space:normal;max-width:180px", text: dd.when }),
+      h("td", { style: "font-size:12.5px;white-space:normal", text: dd.fact }),
+      h("td", { style: "font-size:11.5px;color:var(--muted);white-space:normal;max-width:220px", text: dd.source })
+    ));
+    const disBlock = h("div", {},
+      h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "What the official filing said"),
+      h("div", { class: "tablewrap" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["When", "Fact", "Source"].map(t => h("th", { text: t })))),
+        h("tbody", {}, disRows)))
+    );
+
+    /* --- recent Form 4 transactions (from trump-trades.json) --- */
+    let txBlock = null;
+    const txns = (tData && tData.transactions) || [];
+    if (txns.length) {
+      const txRows = txns.slice(0, 12).map(t => {
+        const tc = t.typeCode === "P" ? "var(--up)" : t.typeCode === "S" ? "var(--down)" : "var(--ink2)";
+        const tb = t.typeCode === "P" ? "color-mix(in srgb,var(--up) 15%,transparent)" : t.typeCode === "S" ? "color-mix(in srgb,var(--down) 15%,transparent)" : "var(--wash)";
+        return h("tr", {},
+          h("td", { text: dayLabel(t.date) }),
+          h("td", {}, h("b", { text: t.symbol })),
+          h("td", { text: t.owner }),
+          h("td", {}, h("span", { style: "background:" + tb + ";color:" + tc + ";padding:3px 10px;border-radius:999px;font-size:11px;font-weight:650;white-space:nowrap", text: t.type })),
+          h("td", { class: "n", text: cnt(t.shares) }),
+          h("td", { class: "n", text: t.price ? px(t.price) : "–" }),
+          h("td", { style: "font-size:11.5px;color:var(--muted);max-width:240px;white-space:normal", text: t.note || "–" })
+        );
+      });
+      txBlock = h("div", {},
+        h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "Recent Form 4 transactions"),
+        h("div", { class: "tablewrap" }, h("table", {},
+          h("thead", {}, h("tr", {}, ["Date", "Symbol", "Who", "Type", "Shares", "Price", "Note"].map((t, i) => h("th", { class: [4, 5].includes(i) ? "n" : "", text: t })))),
+          h("tbody", {}, txRows)))
+      );
+    }
 
     return h("section", { class: "card full", id: "sc-trump-trades", style: "margin-bottom:16px" },
       h("header", {}, h("div", {},
-        h("h2", { text: "Trump trades" }),
-        h("p", { class: "sub", text: "SEC Form 4 filings for Donald J. Trump, Donald J. Trump Jr., and Trump Media & Technology Group (DJT). Filed with the Office of Government Ethics and the SEC. A trade is a fact about what happened; it does not say why or what comes next." })
+        h("h2", { text: "Trump portfolio" }),
+        h("p", { class: "sub", text: "Everything on the public record: SEC Form 4 stock positions priced live, token holdings priced live, property clubs and brand income from his ethics-disclosure coverage. Counts and prices are facts; anything estimated says so. A holding is a fact about what happened; it does not say why or what comes next." })
       )),
-      holdingsCards,
-      h("h3", { style: "font-size:13px;font-weight:650;margin:20px 0 10px;color:var(--ink2)" }, "Recent transactions"),
-      transactionsTable,
-      h("p", { class: "sub", style: "margin-top:12px", text: "Source: SEC EDGAR public filings. Value calculated using current price of " + px(currentPrice) + " (as of " + data.currentPrice?.priceDate + "). Data refreshes when the morning scan runs." })
+      tiles,
+      stocksBlock,
+      cryptoBlock,
+      reBlock,
+      ipBlock,
+      disBlock,
+      txBlock,
+      h("p", { class: "sub", style: "margin-top:12px", text: pData.method })
     );
   }
 
@@ -1295,6 +1356,7 @@
       try { const q = await fetch("daily-scan-replay.json?t=" + Date.now(), { cache: "no-store" }); S.replay = q.ok ? await q.json() : null; } catch (err) { S.replay = null; }
       try { const q = await fetch("daily-history.json?t=" + Date.now(), { cache: "no-store" }); S.hist = q.ok ? await q.json() : null; } catch (err) { S.hist = null; }
       try { const q = await fetch("trump-trades.json?t=" + Date.now(), { cache: "no-store" }); S.trump = q.ok ? await q.json() : null; } catch (err) { S.trump = null; }
+      try { const q = await fetch("trump-portfolio.json?t=" + Date.now(), { cache: "no-store" }); S.portfolio = q.ok ? await q.json() : null; } catch (err) { S.portfolio = null; }
       draw();
     } catch (err) {
       $("#sc-lede").textContent = "No scan yet. Run  /usr/bin/python3 -I tools/daily_scan.py  in the dashboard folder (it also runs by itself at 6:00 AM Seattle time on weekdays).";

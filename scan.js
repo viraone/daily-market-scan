@@ -710,7 +710,7 @@
   const FK = { timer: null, hooked: false, gid: 0, row: null, busy: false, lastPoll: 0, down: false };
   const flkrN = v => (typeof v === "number" && isFinite(v) ? v : null);
   const FLKR_CSS = `
-.fk-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px;margin-bottom:14px}
+.fk-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-bottom:14px}
 .fk{padding:20px 22px 16px;border-radius:14px;overflow:hidden;container-type:inline-size}
 .fk > header.fk-head{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin:0}
 .fk-id{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}

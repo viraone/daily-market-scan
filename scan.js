@@ -1216,8 +1216,8 @@
     const transactions = data.transactions || [];
 
     // Holdings summary cards
-    const totalValue = holdings.reduce((sum, h) => sum + (h.value || 0), 0);
-    const totalShares = holdings.reduce((sum, h) => sum + (h.shares || 0), 0);
+    const totalValue = holdings.reduce((sum, hd) => sum + (hd.value || 0), 0);
+    const totalShares = holdings.reduce((sum, hd) => sum + (hd.shares || 0), 0);
 
     const holdingsCards = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:20px" },
       h("div", { class: "card", style: "background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;border:none" },
@@ -1225,20 +1225,20 @@
         h("div", { style: "font-size:32px;font-weight:700" }, fmt(totalValue)),
         h("div", { style: "font-size:12px;opacity:0.9;margin-top:8px" }, fmtShares(totalShares) + " shares · DJT @ " + px(currentPrice))
       ),
-      ...holdings.map(h => {
-        const value = h.shares * currentPrice;
+      ...holdings.map(hd => {
+        const value = hd.shares * currentPrice;
         return h("div", { class: "card", style: "background:var(--surface);border:1px solid var(--border)" },
           h("div", { style: "display:flex;justify-content:space-between;align-items:start;margin-bottom:12px" },
             h("div", {},
-              h("div", { style: "font-size:14px;font-weight:650" }, h.owner),
-              h("div", { style: "font-size:11px;color:var(--muted);margin-top:2px" }, h.ownershipType)
+              h("div", { style: "font-size:14px;font-weight:650" }, hd.owner),
+              h("div", { style: "font-size:11px;color:var(--muted);margin-top:2px" }, hd.ownershipType)
             ),
-            h("div", { style: "font-size:11px;color:var(--muted)" }, "Filed " + dayLabel(h.filingDate))
+            h("div", { style: "font-size:11px;color:var(--muted)" }, "Filed " + dayLabel(hd.filingDate))
           ),
           h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:12px" },
             h("div", {},
               h("div", { style: "font-size:11px;color:var(--muted)" }, "Shares"),
-              h("div", { style: "font-size:20px;font-weight:650" }, fmtShares(h.shares))
+              h("div", { style: "font-size:20px;font-weight:650" }, fmtShares(hd.shares))
             ),
             h("div", {},
               h("div", { style: "font-size:11px;color:var(--muted)" }, "Value"),

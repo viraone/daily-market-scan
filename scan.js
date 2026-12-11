@@ -1257,7 +1257,7 @@
             h("div", {}, h("div", { class: "sub", style: "margin:0;font-size:11px", text: "Total supply" }), h("div", { style: "font-size:20px;font-weight:700", text: cnt(tok.supplyTotal) }))
           ),
           h("p", { style: "margin:8px 0 0;font-size:12px;line-height:1.5;white-space:normal", text: tok.affiliateStance }),
-          h("p", { class: "sub", style: "margin:8px 0 0;font-size:11.5px;white-space:normal", text: (potential != null ? "If every controlled token were free and sold at this price: " + money(potential) + ". It is not: locked tokens cannot be sold, and dumping would crash the price. " : "") + "Source: " + tok.source + "." })
+          h("p", { class: "sub", style: "margin:8px 0 0;font-size:11.5px;white-space:normal", text: (potential != null ? "The whole supply at this price would be " + money(potential) + ". Affiliates hold most of it, but locked tokens cannot be sold, and selling fast would crash the price — so that figure is a ceiling, never a balance. " : "") + "Source: " + tok.source + "." })
         );
       })
     );

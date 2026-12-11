@@ -1218,7 +1218,6 @@
     const tile = (label, value, small) => h("div", { class: "sc-tile" }, h("div", { class: "k", text: label }), h("div", { class: "v" }, value), small ? h("small", { class: "sub", text: small }) : null);
     const tiles = h("div", { class: "sc-tiles" },
       tile("Stocks on file with the SEC (whole family)", money(stocksValue + familyValue), (pData.stocks && pData.stocks.length ? "DJT trust stake " + money(stocksValue) + "; family positions " + money(familyValue) : "none priced")),
-      tile("Crypto positions", "see below", "$TRUMP / WLFI / $MELANIA priced live from CoinGecko; most affiliate tokens are locked"),
       tile("Reported income, tax year 2024", "~$6B", "one-time crypto and media items (filing released Sep 2025)"),
       tile("What can be counted exactly", "Filed counts + live prices", "Private appraisals, vesting schedules and off-chain deals are not public; every estimate is labelled.")
     );
@@ -1263,29 +1262,6 @@
       pData.absenceNote ? h("p", { class: "sub", style: "margin-top:6px", text: pData.absenceNote }) : null,
       pData.rolesNote ? h("p", { class: "sub", style: "margin-top:6px", text: pData.rolesNote }) : null
     ) : null;
-
-    /* --- crypto --- */
-    const cryptoCards = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px" },
-      ...(pData.crypto || []).map(tok => {
-        const chg = tok.change24h;
-        const chgTxt = chg == null ? "" : (chg > 0 ? "▲ +" : "▼ ") + chg.toFixed(1) + "% in 24h";
-        const potential = tok.price && tok.supplyTotal ? tok.supplyTotal * tok.price : null;
-        return h("div", { style: "border:1px solid var(--border);border-radius:12px;padding:14px 16px;background:var(--surface)" },
-          h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap" },
-            h("b", { style: "font-size:14px", text: tok.token }),
-            h("span", { style: "font-size:12px;font-weight:650;color:" + (chg == null ? "var(--ink2)" : chg > 0 ? "var(--up)" : "var(--down)"), text: chgTxt })
-          ),
-          h("div", { style: "display:flex;gap:18px;margin:10px 0 4px;flex-wrap:wrap" },
-            h("div", {}, h("div", { class: "sub", style: "margin:0;font-size:11px", text: "Price now" }), h("div", { style: "font-size:20px;font-weight:700", text: tok.price != null ? "$" + (tok.price < 0.01 ? tok.price.toFixed(5) : tok.price.toFixed(3)) : "–" })),
-            h("div", {}, h("div", { class: "sub", style: "margin:0;font-size:11px", text: "Circulating market cap" }), h("div", { style: "font-size:20px;font-weight:700", text: money(tok.circMarketCap) })),
-            h("div", {}, h("div", { class: "sub", style: "margin:0;font-size:11px", text: "Total supply" }), h("div", { style: "font-size:20px;font-weight:700", text: cnt(tok.supplyTotal) }))
-          ),
-          h("p", { style: "margin:8px 0 0;font-size:12px;line-height:1.5;white-space:normal", text: tok.affiliateStance }),
-          h("p", { class: "sub", style: "margin:8px 0 0;font-size:11.5px;white-space:normal", text: (potential != null ? "The whole supply at this price would be " + money(potential) + ". Affiliates hold most of it, but locked tokens cannot be sold, and selling fast would crash the price — so that figure is a ceiling, never a balance. " : "") + "Source: " + tok.source + "." })
-        );
-      })
-    );
-    const cryptoBlock = h("div", {}, h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "Tokens (prices live from CoinGecko)"), cryptoCards);
 
     /* --- real estate --- */
     const reRows = (pData.realEstate || []).map(pr => h("tr", {},
@@ -1357,12 +1333,11 @@
     return h("section", { class: "card full", id: "sc-trump-trades", style: "margin-bottom:16px" },
       h("header", {}, h("div", {},
         h("h2", { text: "Trump portfolio" }),
-        h("p", { class: "sub", text: "Everything on the public record: SEC-filed stock positions (Form 4s and Schedule 13Gs) priced live, token holdings priced live, property clubs and brand income from his ethics-disclosure coverage. Counts and prices are facts; anything estimated says so. A holding is a fact about what happened; it does not say why or what comes next." })
+        h("p", { class: "sub", text: "Everything on the public record: SEC-filed stock positions (Form 4s and Schedule 13Gs) priced live, property clubs and brand income from his ethics-disclosure coverage. Counts and prices are facts; anything estimated says so. A holding is a fact about what happened; it does not say why or what comes next." })
       )),
       tiles,
       stocksBlock,
       familyBlock,
-      cryptoBlock,
       reBlock,
       ipBlock,
       disBlock,

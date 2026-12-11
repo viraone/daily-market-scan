@@ -1034,7 +1034,19 @@
     const chart = flkrChart(q, d);
     if (chart) main.append(chart);
     const side = flkrSide(d, price);
-    q.el.replaceChildren(head, h("div", { class: "fk-body" + (side ? "" : " solo") }, main, side), flkrExtended(d), flkrFoot(q, d));
+    const kids = [head, h("div", { class: "fk-body" + (side ? "" : " solo") }, main, side), flkrExtended(d), flkrFoot(q, d)];
+    if (q.sym === "SEMI" && S.semiHoldings && typeof S.semiHoldings === "object" && Array.isArray(S.semiHoldings.holdings) && S.semiHoldings.holdings.length) {
+      const holds = S.semiHoldings.holdings;
+      const sumW = holds.reduce((s, item) => s + (item.weightPct || 0), 0);
+      kids.push(h("div", {},
+        h("div", { style: "font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px", text: "Top " + holds.length + " holdings · " + sumW.toFixed(1) + "% of fund" }),
+        h("div", { style: "display:flex;flex-direction:column;gap:4px" },
+          ...holds.map(item => h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11.5px" },
+            h("div", { style: "min-width:0" }, h("b", { text: item.symbol }), h("div", { class: "sub", style: "margin:0;font-size:11px;color:var(--muted);white-space:normal", text: item.name })),
+            h("span", { style: "font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap", text: (item.weightPct || 0).toFixed(2) + "%" })))),
+        h("div", { style: "font-size:11px;color:var(--muted);margin-top:8px;border-top:1px solid var(--border);padding-top:6px", text: "stockanalysis.com · fetched " + (S.semiHoldings.builtAt || "").slice(0, 10) })));
+    }
+    q.el.replaceChildren(...kids);
     if (chart) chart.redraw();
   }
   /* ---- Real-time overlay. LIVE_URL is the Cloudflare Worker in worker/ (it holds the Alpaca key; the page never sees it).
@@ -1357,6 +1369,7 @@
       try { const q = await fetch("daily-history.json?t=" + Date.now(), { cache: "no-store" }); S.hist = q.ok ? await q.json() : null; } catch (err) { S.hist = null; }
       try { const q = await fetch("trump-trades.json?t=" + Date.now(), { cache: "no-store" }); S.trump = q.ok ? await q.json() : null; } catch (err) { S.trump = null; }
       try { const q = await fetch("trump-portfolio.json?t=" + Date.now(), { cache: "no-store" }); S.portfolio = q.ok ? await q.json() : null; } catch (err) { S.portfolio = null; }
+      try { const q = await fetch("semi-holdings.json?t=" + Date.now(), { cache: "no-store" }); S.semiHoldings = q.ok ? await q.json() : null; } catch (err) { S.semiHoldings = null; }
       draw();
     } catch (err) {
       $("#sc-lede").textContent = "No scan yet. Run  /usr/bin/python3 -I tools/daily_scan.py  in the dashboard folder (it also runs by itself at 6:00 AM Seattle time on weekdays).";

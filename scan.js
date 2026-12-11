@@ -1206,50 +1206,82 @@
 
   /* ----- Trump trades: SEC Form 4 filings for Trump and family ----- */
   function trumpTradesCard(data) {
-    if (!data || !data.filings || !data.filings.length) return null;
-    const prices = data.prices || {};
-    const fmt = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n));
+    if (!data) return null;
+    const fmt = n => (n >= 1e9 ? "$" + (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? "$" + Math.round(n / 1e3) + "K" : "$" + n);
+    const fmtShares = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n));
     const dayLabel = iso => (iso ? new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "–");
 
-    // Flatten all trades with their filing info
-    const allTrades = [];
-    for (const f of data.filings) {
-      for (const t of f.trades) {
-        allTrades.push({ filing: f, trade: t });
-      }
-    }
+    const currentPrice = data.currentPrice?.DJT || 0;
+    const holdings = data.holdings || [];
+    const transactions = data.transactions || [];
 
-    // Sort by date, most recent first
-    allTrades.sort((a, b) => new Date(b.trade.date) - new Date(a.trade.date));
+    // Holdings summary cards
+    const totalValue = holdings.reduce((sum, h) => sum + (h.value || 0), 0);
+    const totalShares = holdings.reduce((sum, h) => sum + (h.shares || 0), 0);
 
-    const rows = allTrades.slice(0, 20).map(({ filing: f, trade: t }) => {
-      const currentPrice = prices[t.symbol];
-      const change = currentPrice && t.price ? (currentPrice / t.price - 1) : null;
-      const changeText = change != null ? (change > 0 ? "+" : "") + (change * 100).toFixed(1) + "%" : "–";
-      const changeClass = change != null ? (change > 0 ? "up" : change < 0 ? "down" : "flat") : "flat";
-      const typeIcon = t.type === "Purchase" ? "🟢" : t.type === "Sale" ? "🔴" : "⚪";
+    const holdingsCards = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:20px" },
+      h("div", { class: "card", style: "background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;border:none" },
+        h("div", { style: "font-size:12px;opacity:0.9;margin-bottom:8px" }, "Total Holdings Value"),
+        h("div", { style: "font-size:32px;font-weight:700" }, fmt(totalValue)),
+        h("div", { style: "font-size:12px;opacity:0.9;margin-top:8px" }, fmtShares(totalShares) + " shares · DJT @ " + px(currentPrice))
+      ),
+      ...holdings.map(h => {
+        const value = h.shares * currentPrice;
+        return h("div", { class: "card", style: "background:var(--surface);border:1px solid var(--border)" },
+          h("div", { style: "display:flex;justify-content:space-between;align-items:start;margin-bottom:12px" },
+            h("div", {},
+              h("div", { style: "font-size:14px;font-weight:650" }, h.owner),
+              h("div", { style: "font-size:11px;color:var(--muted);margin-top:2px" }, h.ownershipType)
+            ),
+            h("div", { style: "font-size:11px;color:var(--muted)" }, "Filed " + dayLabel(h.filingDate))
+          ),
+          h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:12px" },
+            h("div", {},
+              h("div", { style: "font-size:11px;color:var(--muted)" }, "Shares"),
+              h("div", { style: "font-size:20px;font-weight:650" }, fmtShares(h.shares))
+            ),
+            h("div", {},
+              h("div", { style: "font-size:11px;color:var(--muted)" }, "Value"),
+              h("div", { style: "font-size:20px;font-weight:650;color:var(--s1)" }, fmt(value))
+            )
+          )
+        );
+      })
+    );
+
+    // Transactions table
+    const rows = transactions.slice(0, 10).map(t => {
+      const typeColor = t.typeCode === "P" ? "var(--up)" : t.typeCode === "S" ? "var(--down)" : "var(--muted)";
+      const typeBg = t.typeCode === "P" ? "color-mix(in srgb,var(--up) 15%,transparent)" : t.typeCode === "S" ? "color-mix(in srgb,var(--down) 15%,transparent)" : "var(--wash)";
       return h("tr", {},
         h("td", { text: dayLabel(t.date) }),
         h("td", {}, h("b", { text: t.symbol })),
-        h("td", { text: f.owner.split("(")[0].trim() }),
-        h("td", { text: typeIcon + " " + t.type }),
-        h("td", { class: "n", text: fmt(t.shares) }),
-        h("td", { class: "n", text: px(t.price) }),
-        h("td", { class: "n", text: "$" + fmt(t.value) }),
-        h("td", { class: "n " + changeClass, text: changeText }),
-        h("td", { class: "n", text: currentPrice ? px(currentPrice) : "–" })
+        h("td", { text: t.owner }),
+        h("td", {}, h("span", { style: "background:" + typeBg + ";color:" + typeColor + ";padding:3px 10px;border-radius:999px;font-size:11px;font-weight:650", text: t.type })),
+        h("td", { class: "n", text: fmtShares(t.shares) }),
+        h("td", { class: "n", text: t.price ? px(t.price) : "–" }),
+        h("td", { class: "n", text: t.value ? fmt(t.value) : "–" }),
+        h("td", { style: "font-size:11px;color:var(--muted);max-width:200px", text: t.note || "–" })
       );
     });
 
-    const head = ["Date", "Symbol", "Who", "Type", "Shares", "Price", "Value", "Since", "Now"];
-    const numeric = [4, 5, 6, 7, 8];
+    const head = ["Date", "Symbol", "Who", "Type", "Shares", "Price", "Value", "Note"];
+    const numeric = [4, 5, 6];
 
-    return card("Trump trades", "SEC Form 4 filings for Donald J. Trump, Donald J. Trump Jr., and Trump Media & Technology Group (DJT). Filed with the Office of Government Ethics and the SEC. A trade is a fact about what happened; it does not say why or what comes next.",
-      h("div", { class: "tablewrap" }, h("table", {},
-        h("thead", {}, h("tr", {}, head.map((t, i) => h("th", { class: numeric.includes(i) ? "n" : "", text: t })))),
-        h("tbody", {}, rows)
+    const transactionsTable = h("div", { class: "tablewrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, head.map((t, i) => h("th", { class: numeric.includes(i) ? "n" : "", text: t })))),
+      h("tbody", {}, rows)
+    ));
+
+    return h("section", { class: "card full", id: "sc-trump-trades", style: "margin-bottom:16px" },
+      h("header", {}, h("div", {},
+        h("h2", { text: "Trump trades" }),
+        h("p", { class: "sub", text: "SEC Form 4 filings for Donald J. Trump, Donald J. Trump Jr., and Trump Media & Technology Group (DJT). Filed with the Office of Government Ethics and the SEC. A trade is a fact about what happened; it does not say why or what comes next." })
       )),
-      h("p", { class: "sub", style: "margin-top:8px", text: "Source: SEC EDGAR public filings. 'Since' shows the change from the trade price to the current price. Data refreshes when the morning scan runs." })
+      holdingsCards,
+      h("h3", { style: "font-size:13px;font-weight:650;margin:20px 0 10px;color:var(--ink2)" }, "Recent transactions"),
+      transactionsTable,
+      h("p", { class: "sub", style: "margin-top:12px", text: "Source: SEC EDGAR public filings. Value calculated using current price of " + px(currentPrice) + " (as of " + data.currentPrice?.priceDate + "). Data refreshes when the morning scan runs." })
     );
   }
 

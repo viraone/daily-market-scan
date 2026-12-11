@@ -1260,7 +1260,8 @@
       h("div", { class: "tablewrap" }, h("table", {},
         h("thead", {}, h("tr", {}, ["Holder", "Symbol", "Company", "Shares / units", "Price now", "Value", "Basis (filing)"].map((t, i) => h("th", { class: [3, 4, 5].includes(i) ? "n" : "", text: t })))),
         h("tbody", {}, familyRows))),
-      pData.absenceNote ? h("p", { class: "sub", style: "margin-top:6px", text: pData.absenceNote }) : null
+      pData.absenceNote ? h("p", { class: "sub", style: "margin-top:6px", text: pData.absenceNote }) : null,
+      pData.rolesNote ? h("p", { class: "sub", style: "margin-top:6px", text: pData.rolesNote }) : null
     ) : null;
 
     /* --- crypto --- */

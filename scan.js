@@ -1214,9 +1214,10 @@
 
     /* --- summary tiles --- */
     const stocksValue = (pData.stocks || []).reduce((s, st) => s + (st.value || 0), 0);
+    const familyValue = (pData.familyPositions || []).reduce((s, fp) => s + (fp.value || 0), 0);
     const tile = (label, value, small) => h("div", { class: "sc-tile" }, h("div", { class: "k", text: label }), h("div", { class: "v" }, value), small ? h("small", { class: "sub", text: small }) : null);
     const tiles = h("div", { class: "sc-tiles" },
-      tile("Stocks on file with the SEC", money(stocksValue), (pData.stocks && pData.stocks.length ? pData.stocks[0].symbol + " at today's live price (" + ((pData.stocks[0].priceAt || "").slice(11, 16)) + " UTC)" : "none priced")),
+      tile("Stocks on file with the SEC (whole family)", money(stocksValue + familyValue), (pData.stocks && pData.stocks.length ? "DJT trust stake " + money(stocksValue) + "; family positions " + money(familyValue) : "none priced")),
       tile("Crypto positions", "see below", "$TRUMP / WLFI / $MELANIA priced live from CoinGecko; most affiliate tokens are locked"),
       tile("Reported income, tax year 2024", "~$6B", "one-time crypto and media items (filing released Sep 2025)"),
       tile("What can be counted exactly", "Filed counts + live prices", "Private appraisals, vesting schedules and off-chain deals are not public; every estimate is labelled.")
@@ -1239,6 +1240,28 @@
         h("tbody", {}, stockRows))) : empty("No stock position priced right now."),
       h("p", { class: "sub", style: "margin-top:6px", text: "Share counts are what the last Form 4 reports; later changes would appear in new filings. The price refreshes each time tools/trump_portfolio.py runs (it reads the same Alpaca feed as the cards above)." })
     );
+
+    /* --- family & affiliated positions (Don Jr.'s SEC-filed holdings) --- */
+    const staleDays = at => { if (!at) return true; const t = Date.parse(at); return isNaN(t) || (Date.now() - t) > 3 * 86400000; };
+    const familyRows = (pData.familyPositions || []).map(fp => {
+      const old = staleDays(fp.priceAt);
+      return h("tr", {},
+        h("td", { text: fp.holder }),
+        h("td", {}, h("b", { text: fp.symbol })),
+        h("td", { title: fp.name, text: fp.name }),
+        h("td", { class: "n" }, cnt(fp.shares), h("small", { class: "sub", style: "display:block", text: fp.kind })),
+        h("td", { class: "n" }, px(fp.price), old ? h("small", { style: "display:block;color:#d9822b", text: "last print " + dayLabel(fp.priceAt) + " — thinly traded" }) : h("small", { class: "sub", style: "display:block", text: (fp.priceSrc || "") + " · " + ((fp.priceAt || "").slice(11, 16)) + " UTC" })),
+        h("td", { class: "n", style: "font-weight:650", text: fp.value != null ? money(fp.value) : "–" }),
+        h("td", { style: "font-size:11.5px;color:var(--muted);max-width:340px;white-space:normal", text: fp.basis })
+      );
+    });
+    const familyBlock = (pData.familyPositions && pData.familyPositions.length) ? h("div", {},
+      h("h3", { style: "font-size:13px;font-weight:700;margin:18px 0 8px" }, "Family & affiliated stock positions (each row names its SEC filing)"),
+      h("div", { class: "tablewrap" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Holder", "Symbol", "Company", "Shares / units", "Price now", "Value", "Basis (filing)"].map((t, i) => h("th", { class: [3, 4, 5].includes(i) ? "n" : "", text: t })))),
+        h("tbody", {}, familyRows))),
+      pData.absenceNote ? h("p", { class: "sub", style: "margin-top:6px", text: pData.absenceNote }) : null
+    ) : null;
 
     /* --- crypto --- */
     const cryptoCards = h("div", { style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px" },
@@ -1333,10 +1356,11 @@
     return h("section", { class: "card full", id: "sc-trump-trades", style: "margin-bottom:16px" },
       h("header", {}, h("div", {},
         h("h2", { text: "Trump portfolio" }),
-        h("p", { class: "sub", text: "Everything on the public record: SEC Form 4 stock positions priced live, token holdings priced live, property clubs and brand income from his ethics-disclosure coverage. Counts and prices are facts; anything estimated says so. A holding is a fact about what happened; it does not say why or what comes next." })
+        h("p", { class: "sub", text: "Everything on the public record: SEC-filed stock positions (Form 4s and Schedule 13Gs) priced live, token holdings priced live, property clubs and brand income from his ethics-disclosure coverage. Counts and prices are facts; anything estimated says so. A holding is a fact about what happened; it does not say why or what comes next." })
       )),
       tiles,
       stocksBlock,
+      familyBlock,
       cryptoBlock,
       reBlock,
       ipBlock,

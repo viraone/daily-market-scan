@@ -1211,43 +1211,34 @@
     const fmt = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : String(n));
     const dayLabel = iso => (iso ? new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "–");
 
-    // Group by symbol
-    const bySymbol = {};
+    // Flatten all trades with their filing info
+    const allTrades = [];
     for (const f of data.filings) {
-      const sym = f.symbol || "UNKNOWN";
-      if (!bySymbol[sym]) bySymbol[sym] = [];
-      bySymbol[sym].push(f);
-    }
-
-    const rows = [];
-    for (const [sym, filings] of Object.entries(bySymbol)) {
-      const currentPrice = prices[sym];
-      for (const f of filings) {
-        for (const t of f.trades) {
-          const change = currentPrice && t.price ? (currentPrice / t.price - 1) : null;
-          const changeText = change != null ? (change > 0 ? "+" : "") + (change * 100).toFixed(1) + "%" : "–";
-          const changeClass = change != null ? (change > 0 ? "up" : change < 0 ? "down" : "flat") : "flat";
-          const typeIcon = t.type === "Purchase" ? "🟢" : t.type === "Sale" ? "🔴" : "⚪";
-          rows.push(h("tr", {},
-            h("td", { text: dayLabel(t.date) }),
-            h("td", {}, h("b", { text: sym })),
-            h("td", { text: f.owner.split("(")[0].trim() }),
-            h("td", { text: typeIcon + " " + t.type }),
-            h("td", { class: "n", text: fmt(t.shares) }),
-            h("td", { class: "n", text: px(t.price) }),
-            h("td", { class: "n", text: "$" + fmt(t.value) }),
-            h("td", { class: "n " + changeClass, text: changeText }),
-            h("td", { class: "n", text: currentPrice ? px(currentPrice) : "–" })
-          ));
-        }
+      for (const t of f.trades) {
+        allTrades.push({ filing: f, trade: t });
       }
     }
 
     // Sort by date, most recent first
-    rows.sort((a, b) => {
-      const da = new Date(a.children[0].textContent);
-      const db = new Date(b.children[0].textContent);
-      return db - da;
+    allTrades.sort((a, b) => new Date(b.trade.date) - new Date(a.trade.date));
+
+    const rows = allTrades.slice(0, 20).map(({ filing: f, trade: t }) => {
+      const currentPrice = prices[t.symbol];
+      const change = currentPrice && t.price ? (currentPrice / t.price - 1) : null;
+      const changeText = change != null ? (change > 0 ? "+" : "") + (change * 100).toFixed(1) + "%" : "–";
+      const changeClass = change != null ? (change > 0 ? "up" : change < 0 ? "down" : "flat") : "flat";
+      const typeIcon = t.type === "Purchase" ? "🟢" : t.type === "Sale" ? "🔴" : "⚪";
+      return h("tr", {},
+        h("td", { text: dayLabel(t.date) }),
+        h("td", {}, h("b", { text: t.symbol })),
+        h("td", { text: f.owner.split("(")[0].trim() }),
+        h("td", { text: typeIcon + " " + t.type }),
+        h("td", { class: "n", text: fmt(t.shares) }),
+        h("td", { class: "n", text: px(t.price) }),
+        h("td", { class: "n", text: "$" + fmt(t.value) }),
+        h("td", { class: "n " + changeClass, text: changeText }),
+        h("td", { class: "n", text: currentPrice ? px(currentPrice) : "–" })
+      );
     });
 
     const head = ["Date", "Symbol", "Who", "Type", "Shares", "Price", "Value", "Since", "Now"];
@@ -1256,7 +1247,7 @@
     return card("Trump trades", "SEC Form 4 filings for Donald J. Trump, Donald J. Trump Jr., and Trump Media & Technology Group (DJT). Filed with the Office of Government Ethics and the SEC. A trade is a fact about what happened; it does not say why or what comes next.",
       h("div", { class: "tablewrap" }, h("table", {},
         h("thead", {}, h("tr", {}, head.map((t, i) => h("th", { class: numeric.includes(i) ? "n" : "", text: t })))),
-        h("tbody", {}, rows.slice(0, 20))
+        h("tbody", {}, rows)
       )),
       h("p", { class: "sub", style: "margin-top:8px", text: "Source: SEC EDGAR public filings. 'Since' shows the change from the trade price to the current price. Data refreshes when the morning scan runs." })
     );

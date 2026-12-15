@@ -1038,13 +1038,23 @@
     if (q.sym === "SEMI" && S.semiHoldings && typeof S.semiHoldings === "object" && Array.isArray(S.semiHoldings.holdings) && S.semiHoldings.holdings.length) {
       const holds = S.semiHoldings.holdings;
       const sumW = holds.reduce((s, item) => s + (item.weightPct || 0), 0);
-      kids.push(h("div", {},
-        h("div", { style: "font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px", text: "Top " + holds.length + " holdings · " + sumW.toFixed(1) + "% of fund" }),
+      const maxW = holds.reduce((mx, item) => Math.max(mx, item.weightPct || 0), 0);
+      kids.push(h("div", { style: "border:1px solid var(--border);border-radius:12px;padding:12px 14px 10px;margin-top:14px;background:var(--page);min-width:0" },
+        h("div", { style: "display:flex;align-items:baseline;justify-content:space-between" },
+          h("div", {},
+            h("div", { style: "font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)", text: "Top " + holds.length + " holdings" }),
+            h("div", { style: "height:3px;width:34px;border-radius:2px;background:var(--up);margin-top:4px" })),
+          h("div", { style: "font-size:12px;font-weight:700;color:var(--up);font-variant-numeric:tabular-nums", text: sumW.toFixed(1) + "% of fund" })),
         h("div", { style: "display:flex;flex-direction:column;gap:4px" },
-          ...holds.map(item => h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:11.5px" },
-            h("div", { style: "min-width:0" }, h("b", { text: item.symbol }), h("div", { class: "sub", style: "margin:0;font-size:11px;color:var(--muted);white-space:normal", text: item.name })),
-            h("span", { style: "font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap", text: (item.weightPct || 0).toFixed(2) + "%" })))),
-        h("div", { style: "font-size:11px;color:var(--muted);margin-top:8px;border-top:1px solid var(--border);padding-top:6px", text: "stockanalysis.com · fetched " + (S.semiHoldings.builtAt || "").slice(0, 10) })));
+          ...holds.map((item, idx) => h("div", { style: "padding:7px 9px;border-radius:8px;" + (idx % 2 === 1 ? "background:var(--wash);" : "") },
+            h("div", { style: "display:flex;justify-content:space-between;align-items:baseline;gap:8px" },
+              h("div", { style: "min-width:0" },
+                h("b", { style: "font-size:12.5px", text: item.symbol }),
+                h("div", { style: "font-size:11px;color:var(--muted);white-space:normal;margin-top:1px", text: item.name })),
+              h("span", { style: "font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap", text: (item.weightPct || 0).toFixed(2) + "%" })),
+            h("div", { style: "height:4px;border-radius:2px;background:var(--border);margin-top:6px;overflow:hidden" },
+              h("div", { style: "height:100%;border-radius:2px;background:var(--up);width:" + (typeof maxW === "number" && maxW > 0 ? (item.weightPct / maxW * 100).toFixed(1) : "0") + "%" }))))),
+        h("div", { style: "font-size:10.5px;color:var(--muted);margin-top:10px;border-top:1px solid var(--border);padding-top:7px", text: "stockanalysis.com · fetched " + (S.semiHoldings.builtAt || "").slice(0, 10) })));
     }
     q.el.replaceChildren(...kids);
     if (chart) chart.redraw();

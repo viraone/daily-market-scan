@@ -744,12 +744,28 @@
 .fk-chart-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
 .fk-h{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .fk-seg{display:inline-flex;background:var(--wash);border-radius:10px;padding:3px}
-.fk-seg button{font:inherit;font-size:12px;font-weight:650;color:var(--ink2);background:none;border:0;border-radius:8px;padding:5px 12px;cursor:pointer}
+.fk-seg button{font:inherit;font-size:12px;font-weight:650;color:var(--ink2);background:none;border:0;border-radius:8px;padding:5px 10px;cursor:pointer;white-space:nowrap}
 .fk-seg button:hover{color:var(--ink)}
 .fk-seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.16)}
 .fk-seg button:focus-visible{outline:2px solid var(--ink2);outline-offset:1px}
 .fk-svgwrap{position:relative;color:var(--ink)}
-.fk-svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.fk-svg{display:block;overflow:hidden;touch-action:pan-x pan-y}
+.fk .fk-plot svg{max-width:none;height:290px}
+.fk-plot{display:flex;align-items:stretch}
+.fk-scroll{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
+.fk-yaxis{flex:none;width:56px}
+.fk-zoom{margin-top:6px}
+.fk-cstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+@container (max-width:420px){.fk-cstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fk-cstat .k{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.fk-cstat .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.fk-cstat .v small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.fk-cstat .up{color:var(--up)}.fk-cstat .down{color:var(--down)}
+.fk-keys{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:11.5px;color:var(--ink2)}
+.fk-keys span{display:inline-flex;align-items:center;gap:5px}
+.fk-keys i{width:12px;height:12px;border-radius:3px;background:currentColor;display:inline-block}
+.fk-cur{pointer-events:none}
+.fk-hdot{pointer-events:none}
 .fk-halo{animation:fkhalo 2.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes fkhalo{from{opacity:.55;transform:scale(1)}to{opacity:0;transform:scale(3)}}
 .fk-tip{position:absolute;top:0;z-index:3;pointer-events:none;background:var(--ink);color:var(--page);border-radius:9px;padding:7px 10px;font-size:12px;line-height:1.4;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.28)}
@@ -898,93 +914,536 @@
         : "Overnight (5:00 PM to 1:00 AM Seattle time) the price is the stock's own newest trade on the overnight venue, where few shares trade. Market holidays are not accounted for. A record of prices, not advice." }));
   }
 
-  function flkrChartParts(q, series, keys, redraw, width) {
-    const names = { d1: "Last session", d5: "5 days", m1: "1 month" };
-    const notes = { d1: "One point per 5 minutes that had trades, from premarket through after hours. The faded part of the line is premarket and after hours; the dashed line is the previous close. Quiet stretches are skipped.",
-      d5: "The last 5 trading days, one point per 5 minutes that had trades. Days sit side by side, so the overnight gaps are removed.", m1: "Daily closing prices over the last month." };
-    const seg = h("div", { class: "fk-seg", role: "group", "aria-label": "Chart range" });
-    for (const k of keys) seg.append(h("button", { type: "button", text: names[k], "aria-pressed": String(k === q.range), onclick: () => { q.range = k; redraw(); } }));
-    const top = h("div", { class: "fk-chart-top" }, h("h3", { class: "fk-h", text: "Price" }), seg);
+  const FLKR_ZOOM = {
+    d1: [["All", 0], ["6 hours", 21600], ["2 hours", 7200]],
+    d5: [["All", 0], ["1 day", 86400], ["6 hours", 21600]],
+    m1: [["All", 0], ["1 week", 604800], ["1 day", 86400]],
+    m6: [["All", 0], ["1 month", 2592000], ["1 week", 604800]]
+  };
+  const FLKR_TZ = "America/Los_Angeles";
+  const FLKR_WD = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+  const FK_DT = new Intl.DateTimeFormat("en-US", { timeZone: FLKR_TZ, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  const FK_MONTH = new Intl.DateTimeFormat("en-US", { timeZone: FLKR_TZ, month: "short" });
+  const FK_DAYNUM = new Intl.DateTimeFormat("en-US", { timeZone: FLKR_TZ, day: "numeric" });
+  const flkrP = (fmt, sec, type) => { for (const x of fmt.formatToParts(new Date(sec * 1000))) if (x.type === type) return x.value; return ""; };
+  function flkrParts(sec) {
+    const o = {};
+    for (const x of FK_DT.formatToParts(new Date(sec * 1000))) if (x.type !== "literal") o[x.type] = x.value;
+    if (o.hour === "24") o.hour = "00";
+    return o;
+  }
+  const flkrMon = sec => flkrP(FK_MONTH, sec, "month");
+  const flkrDayNum = sec => flkrP(FK_DAYNUM, sec, "day");
+  function flkrTzOffset(sec) {
+    const s = Math.floor(sec), p = flkrParts(s);
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) / 1000 - s;
+  }
+  function flkrMidnight(y, m, d) {
+    const guess = Date.UTC(y, m - 1, d, 0, 0, 0) / 1000;
+    const t = guess - flkrTzOffset(guess);
+    return guess - flkrTzOffset(t);
+  }
+  function flkrLocalEpoch(y, m, d, hh, mm) {
+    const guess = Date.UTC(y, m - 1, d, hh, mm || 0, 0) / 1000;
+    const t = guess - flkrTzOffset(guess);
+    return guess - flkrTzOffset(t);
+  }
+  function flkrHourLabel(sec) {
+    const hh = +flkrParts(sec).hour;
+    return (hh % 12 || 12) + " " + (hh < 12 ? "AM" : "PM");
+  }
+  function flkrClockLabel(sec) {
+    const p = flkrParts(sec), hh = +p.hour;
+    return (hh % 12 || 12) + ":" + p.minute + " " + (hh < 12 ? "AM" : "PM");
+  }
+  function flkrMidLabel(sec) { const p = flkrParts(sec); return p.weekday + " " + flkrMon(sec) + " " + flkrDayNum(sec); }
+  function flkrDayLabel(sec) { const p = flkrParts(sec); return p.weekday + " " + flkrDayNum(sec); }
+  function flkrWeekLabel(sec) { return flkrMon(sec) + " " + flkrDayNum(sec); }
+  function flkrMonthLabel(sec) { return flkrMon(sec); }
+  function flkrStamp(sec, daily) {
+    const p = flkrParts(sec), d = p.weekday + ", " + flkrMon(sec) + " " + flkrDayNum(sec);
+    return daily ? d : d + ", " + flkrClockLabel(sec);
+  }
+  function flkrSession(sec) {
+    const p = flkrParts(sec), wd = FLKR_WD[p.weekday] == null ? 0 : FLKR_WD[p.weekday];
+    const mins = (+p.hour) * 60 + (+p.minute) + (+p.second) / 60;
+    if (wd <= 3) {
+      if (mins < 60) return "Overnight";
+      if (mins < 390) return "Premarket";
+      if (mins < 780) return "Market open";
+      if (mins < 1020) return "After hours";
+      return "Overnight";
+    }
+    if (wd === 4) {
+      if (mins < 60) return "Overnight";
+      if (mins < 390) return "Premarket";
+      if (mins < 780) return "Market open";
+      if (mins < 1020) return "After hours";
+      return "Weekend, closed";
+    }
+    if (wd === 5) return "Weekend, closed";
+    return mins < 1020 ? "Weekend, closed" : "Overnight";
+  }
+  function flkrEachDay(t0, t1, fn) {
+    const p = flkrParts(t0), y = +p.year, m = +p.month, d = +p.day;
+    for (let i = 0; i < 1100; i++) {
+      const dc = new Date(Date.UTC(y, m - 1, d + i));
+      const yy = dc.getUTCFullYear(), mm = dc.getUTCMonth() + 1, dd = dc.getUTCDate();
+      const wd = (dc.getUTCDay() + 6) % 7;
+      const a = flkrMidnight(yy, mm, dd);
+      if (a >= t1) break;
+      const b = flkrMidnight(yy, mm, dd + 1);
+      if (b > t0) fn(yy, mm, dd, wd, a, b);
+    }
+  }
 
-    const cur = series[q.range], P = cur.points, n = P.length;
-    // the canvas is as wide as the space the chart has (340 to 760), so the axis text is never shrunk or blown up; before the card is on the page the window decides
-    const narrow = width ? width < 520 : window.innerWidth < 620;
-    const W = width ? Math.max(340, Math.min(760, Math.round(width))) : (narrow ? 380 : 760), H = narrow ? 240 : 250, L = 6, R = narrow ? 54 : 58, Tp = 12, B = 26;
-    const hiP = Math.max(...P.map(p => p[1])), loP = Math.min(...P.map(p => p[1]));
-    const vals = [hiP, loP].concat(cur.ref != null ? [cur.ref] : []);
-    let lo = Math.min(...vals), hi = Math.max(...vals);
-    if (lo === hi) { lo -= 0.5; hi += 0.5; } else { const pad = (hi - lo) * 0.08; lo -= pad; hi += pad; }
-    const X = i => L + (W - L - R) * i / (n - 1), Y = v => Tp + (1 - (v - lo) / (hi - lo)) * (H - Tp - B);
+  function flkrChartParts(q, series, keys, redraw, width) {
+    const names = { d1: "Last session", d5: "5 days", m1: "1 month", m6: "6 months" };
+    if (!q.zoom || typeof q.zoom !== "object") q.zoom = {};
+    if (q.fromRight == null) q.fromRight = 0;
+    const seg = h("div", { class: "fk-seg", role: "group", "aria-label": "Chart range" });
+    for (const k of keys) seg.append(h("button", { type: "button", text: names[k] || k, "aria-pressed": String(k === q.range), onclick: () => {
+      q.range = k; q.fromRight = 0; q.hover = null;
+      if (k === "m1" || k === "m6") { if (typeof pollHistory === "function") pollHistory(q); }
+      redraw();
+    } }));
+    const top = h("div", { class: "fk-chart-top" }, h("h3", { class: "fk-h", text: "Price" }), seg);
+    const zoomOpts = FLKR_ZOOM[q.range] || FLKR_ZOOM.d5;
+    let zi = Math.round(Number(q.zoom[q.range]) || 0);
+    if (!(zi >= 0 && zi < zoomOpts.length)) zi = 0;
+    q.zoom[q.range] = zi;
+    const zseg = h("div", { class: "fk-seg fk-zoom", role: "group", "aria-label": "Chart zoom" });
+    zoomOpts.forEach((z, i) => zseg.append(h("button", { type: "button", text: z[0], "aria-pressed": String(i === zi), onclick: () => {
+      q.zoom[q.range] = i; q.fromRight = 0; q.hover = null; redraw();
+    } })));
+    const cur = series[q.range];
+    if (!cur || !cur.points || cur.points.length < 2) {
+      const msg = q.range === "m6"
+        ? (q.histFailed ? "6 months of history is not available right now." : "Loading 6 months…")
+        : (q.histFailed ? "This history is not available right now." : "Loading…");
+      return [top, zseg, h("p", { class: "fk-note", text: msg })];
+    }
+    const gapSec = cur.gap != null ? cur.gap : 2700;
+    const barSec = cur.barSec != null ? cur.barSec : 300;
+    const P = cur.points.every(p => p.length >= 7) ? cur.points : cur.points.map(p => p.length >= 7 ? p : [p[0], p[1], p[2] ? 1 : 0, p[1], p[1], p[1], 0]);
+    const n = P.length;
+    const viewW = Math.max(240, Math.floor(width || 360) - 57);   // one pixel spare: a part-pixel width would otherwise grow a scrollbar
+    const H = 290, TOP = 10, PBOT = 210, VTOP = 218, VBOT = 260, XLAB = 278;
+    const t0 = P[0][0], lastT = P[n - 1][0];
+    const t1 = Math.max(lastT, Date.now() / 1000);
+    const span = Math.max(t1 - t0, 0.001);
+    const zoomSecs = zoomOpts[zi][1];
+    const visibleSeconds = zoomSecs > 0 ? zoomSecs : span;
+    const svgW = Math.round(viewW * Math.max(1, span / visibleSeconds));
+    const maxScroll = Math.max(0, svgW - viewW);
     const col = "var(" + (P[n - 1][1] >= (cur.ref != null ? cur.ref : P[0][1]) ? "--up" : "--down") + ")";
     const gid = "fkg" + (++FK.gid);
     const f1 = v => v.toFixed(1);
-    const runs = [];
-    let run = [0];
-    for (let i = 1; i < n; i++) { if (P[i][2] === P[i - 1][2]) run.push(i); else { runs.push(run); run = [i]; } }
-    runs.push(run);
-    const lines = runs.map((r, ri) => {
-      const idx = ri < runs.length - 1 ? r.concat([runs[ri + 1][0]]) : r;
-      return `<polyline points="${idx.map(i => f1(X(i)) + "," + f1(Y(P[i][1]))).join(" ")}" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" style="stroke:${col}"${P[r[0]][2] === 1 ? ' opacity=".45"' : ""}/>`;
-    }).join("");
-    const area = `<path d="M${f1(X(0))},${H - B} ${P.map((p, i) => "L" + f1(X(i)) + "," + f1(Y(p[1]))).join(" ")} L${f1(X(n - 1))},${H - B} Z" fill="url(#${gid})"/>`;
-    const grid = [hiP, (hiP + loP) / 2, loP].map(v => `<line x1="${L}" x2="${W - R}" y1="${f1(Y(v))}" y2="${f1(Y(v))}" stroke="currentColor" opacity=".08"/>`).join("");
-    const refLine = cur.ref == null ? "" : `<line x1="${L}" x2="${W - R}" y1="${f1(Y(cur.ref))}" y2="${f1(Y(cur.ref))}" stroke="currentColor" opacity=".4" stroke-dasharray="4 4"/><text x="${L + 2}" y="${f1(Y(cur.ref) - 5)}" font-size="11" fill="currentColor" opacity=".6">prev close ${px(cur.ref)}</text>`;
-    const yLab = `<text x="${W - R + 8}" y="${f1(Y(hiP) + 4)}" font-size="11" fill="currentColor" opacity=".6">${px(hiP)}</text><text x="${W - R + 8}" y="${f1(Y(loP) + 4)}" font-size="11" fill="currentColor" opacity=".6">${px(loP)}</text>`;
-    let xLab = "";
-    if (q.range === "d5") {
-      for (let i = 0; i < n; i++) {
-        if (i === 0 || flkrKey(P[i][0]) !== flkrKey(P[i - 1][0])) {
-          xLab += (i ? `<line x1="${f1(X(i))}" x2="${f1(X(i))}" y1="${Tp}" y2="${H - B}" stroke="currentColor" opacity=".12"/>` : "") + `<text x="${f1(X(i) + 4)}" y="${H - 8}" font-size="11" fill="currentColor" opacity=".6">${flkrWeekday(P[i][0])}</text>`;
+    const X = t => 6 + (t - t0) / span * (svgW - 12);
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const lb = (arr, t) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; if (arr[m][0] < t) a = m + 1; else b = m; } return a; };
+    const ub = (arr, t) => { let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; if (arr[m][0] <= t) a = m + 1; else b = m; } return a; };
+    const nearestIdx = (arr, t) => {
+      const k = lb(arr, t);
+      if (k <= 0) return 0;
+      if (k >= arr.length) return arr.length - 1;
+      return t - arr[k - 1][0] <= arr[k][0] - t ? k - 1 : k;
+    };
+    const SVGNS = "http://www.w3.org/2000/svg";
+    const wrap = h("div", { class: "fk-svgwrap" });
+    const plot = h("div", { class: "fk-plot" });
+    const scroller = h("div", { class: "fk-scroll" });
+    const svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("class", "fk-svg");
+    svg.setAttribute("width", String(svgW));
+    svg.setAttribute("height", String(H));
+    svg.setAttribute("role", "img");
+    if (q.sym) svg.setAttribute("aria-label", String(q.sym) + " price chart");
+    const yaxis = document.createElementNS(SVGNS, "svg");
+    yaxis.setAttribute("class", "fk-yaxis");
+    yaxis.setAttribute("width", "56");
+    yaxis.setAttribute("height", String(H));
+    yaxis.setAttribute("aria-hidden", "true");
+    scroller.append(svg);
+    plot.append(scroller, yaxis);
+    const tip = h("div", { class: "fk-tip" });
+    tip.hidden = true;
+    wrap.append(plot, tip);
+    const cstats = h("div", { class: "fk-cstats" });
+    const pointNote = cur.daily ? " Daily closing prices." : barSec === 300 ? " One point per 5 minutes." : barSec === 1800 ? " One point per 30 minutes." : barSec === 3600 ? " One point per hour." : "";
+    const note = h("p", { class: "fk-note", text: "Every hour of every day, in Seattle time, including nights and weekends. A dashed line means no trades: the last price is held. Zoomed far out, the line runs straight across nights and weekends. Scroll or drag sideways when zoomed in." + pointNote });
+    const keysBox = h("div", { class: "fk-keys" },
+      h("span", {}, h("i", { style: "background:transparent;border:1px solid currentColor;opacity:.35" }), "Market open"),
+      h("span", {}, h("i", { style: "opacity:.22" }), "Before / after hours"),
+      h("span", {}, h("i", { style: "opacity:.45" }), "Overnight"),
+      h("span", {}, h("i", { style: "opacity:.85" }), "Weekend"));
+    let view = null, curLine = null, hdot = null;
+    let rafId = 0, ignoreScroll = null;
+    let dragging = false, dragId = null, dragStartX = 0, dragStartLeft = 0, dragMoved = false;
+
+    function syncCursor() {
+      const c = dragging ? "grabbing" : maxScroll > 0 ? "grab" : "";
+      scroller.style.cursor = c;
+      svg.style.cursor = c;
+    }
+
+    function render() {
+      const scrollLeft = maxScroll > 0 ? clamp(scroller.scrollLeft || 0, 0, maxScroll) : 0;
+      const vx0 = scrollLeft, vx1 = scrollLeft + viewW;
+      const atX = x => Math.max(t0, Math.min(t1, t0 + (x - 6) / (svgW - 12) * span));
+      const vT0 = atX(vx0), vT1 = atX(vx1);
+      const visStart = lb(P, vT0), visEnd = ub(P, vT1);
+      const visPts = P.slice(visStart, visEnd);
+      let fallbackIdx = visStart - 1;
+      if (fallbackIdx < 0) fallbackIdx = 0;
+      const fallback = P[fallbackIdx];
+      let lo = Infinity, hi = -Infinity;
+      const take = v => { if (v < lo) lo = v; if (v > hi) hi = v; };
+      if (visPts.length) for (const p of visPts) take(p[1]);
+      else take(fallback[1]);
+      if (q.range === "d1" && cur.ref != null) take(cur.ref);
+      if (lo === hi) { lo -= 0.5; hi += 0.5; } else { const pad = (hi - lo) * 0.08; lo -= pad; hi += pad; }
+      const Y = v => TOP + (1 - (v - lo) / (hi - lo)) * (PBOT - TOP);
+      const viewFirst = visPts.length ? visPts[0][1] : fallback[1];
+      view = { vx0, vx1, vT0, vT1, visPts, lo, hi, Y, viewFirst, scrollLeft };
+      const scale = svgW / span;
+
+      // session background bands
+      const bandParts = [];
+      const pxPerDay = svgW * 86400 / span;
+      const onlyWeekend = pxPerDay < 20;
+      const drawGap = onlyWeekend ? Math.max(gapSec, 5 * 86400) : gapSec;
+      const addBand = (xa, xb, op) => {
+        const a = Math.max(vx0, xa), b = Math.min(vx1, xb);
+        if (b > a) bandParts.push(`<rect x="${f1(a)}" y="${TOP}" width="${f1(b - a)}" height="${VBOT - TOP}" fill="currentColor" opacity="${op}"/>`);
+      };
+      flkrEachDay(vT0, vT1, (yy, mm, dd, wd, dA, dB) => {
+        let segs;
+        if (wd <= 3) segs = [[0, 60, "overnight", .07], [60, 390, "pre", .035], [390, 780, "open", 0], [780, 1020, "after", .035], [1020, 1440, "overnight", .07]];
+        else if (wd === 4) segs = [[0, 60, "overnight", .07], [60, 390, "pre", .035], [390, 780, "open", 0], [780, 1020, "after", .035], [1020, 1440, "weekend", .11]];
+        else if (wd === 5) segs = [[0, 1440, "weekend", .11]];
+        else segs = [[0, 1020, "weekend", .11], [1020, 1440, "overnight", .07]];
+        for (const s of segs) {
+          if (!s[3] || (onlyWeekend && s[2] !== "weekend")) continue;
+          const ta = s[0] === 0 ? dA : flkrLocalEpoch(yy, mm, dd, Math.floor(s[0] / 60), s[0] % 60);
+          const tb = s[1] === 1440 ? dB : flkrLocalEpoch(yy, mm, dd, Math.floor(s[1] / 60), s[1] % 60);
+          addBand(X(ta), X(tb), onlyWeekend ? .05 : s[3]);
+        }
+      });
+
+      // horizontal grid + price levels for the y axis
+      const levels = [hi, hi - (hi - lo) / 3, lo + (hi - lo) / 3, lo];
+      const gridParts = [];
+      for (const v of levels) {
+        const y = f1(Y(v));
+        gridParts.push(`<line x1="${f1(vx0)}" x2="${f1(vx1)}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".08"/>`);
+      }
+
+      // adaptive x ticks
+      const ticks = [];
+      const vSpan = vT1 - vT0;
+      let mode;
+      if (vSpan <= 2 * 86400) mode = "hour";
+      else if (vSpan <= 10 * 86400) mode = "day";
+      else if (vSpan <= 75 * 86400) mode = "week";
+      else mode = "month";
+      if (mode === "hour") {
+        const pxPerHour = 3600 * scale;
+        let stride = 1;
+        for (const s of [1, 2, 3, 4, 6, 12, 24]) { stride = s; if (pxPerHour * s >= 46) break; }
+        flkrEachDay(vT0, vT1, (yy, mm, dd, wd, dA) => {
+          for (let hh = 0; hh < 24; hh += stride) {
+            const t = hh === 0 ? dA : flkrLocalEpoch(yy, mm, dd, hh, 0);
+            if (t < vT0 - 0.001 || t > vT1 + 0.001) continue;
+            if (hh === 0) ticks.push({ t, label: flkrMidLabel(t), bold: true });
+            else ticks.push({ t, label: flkrHourLabel(t), bold: false });
+          }
+        });
+      } else if (mode === "day") {
+        const pxPerDay2 = 86400 * scale;
+        let stride = 1;
+        for (const s of [1, 2, 3, 4, 7, 14]) { stride = s; if (pxPerDay2 * s >= 42) break; }
+        flkrEachDay(vT0, vT1, (yy, mm, dd, wd, dA) => {
+          const dayKey = Math.round(Date.UTC(yy, mm - 1, dd) / 86400000);
+          if (((dayKey % stride) + stride) % stride !== 0) return;
+          if (dA < vT0 - 0.001 || dA > vT1 + 0.001) return;
+          ticks.push({ t: dA, label: flkrDayLabel(dA), bold: false });
+        });
+      } else if (mode === "week") {
+        let stride = 1;
+        for (const s of [1, 2, 3, 4]) { stride = s; if (pxPerDay * 7 * s >= 48) break; }
+        flkrEachDay(vT0, vT1, (yy, mm, dd, wd, dA) => {
+          if (wd !== 0) return;
+          const dayKey = Math.round(Date.UTC(yy, mm - 1, dd) / 86400000);
+          const wk = Math.floor(dayKey / 7);
+          if (((wk % stride) + stride) % stride !== 0) return;
+          if (dA < vT0 - 0.001 || dA > vT1 + 0.001) return;
+          ticks.push({ t: dA, label: flkrWeekLabel(dA), bold: false });
+        });
+      } else {
+        flkrEachDay(vT0, vT1, (yy, mm, dd, wd, dA) => {
+          if (dd !== 1) return;
+          if (dA < vT0 - 0.001 || dA > vT1 + 0.001) return;
+          ticks.push({ t: dA, label: flkrMonthLabel(dA), bold: false });
+        });
+      }
+      const tickParts = [];
+      const placed = [];
+      for (const tk of ticks.slice().sort((a, b) => (b.bold ? 1 : 0) - (a.bold ? 1 : 0) || a.t - b.t)) {
+        const x = X(tk.t);
+        const tw = (tk.bold ? 7.4 : 6.8) * tk.label.length + 8;
+        if (x - tw / 2 < vx0 - 0.5 || x + tw / 2 > vx1 + 0.5) continue;
+        if (placed.some(s => x - tw / 2 < s[1] + 4 && x + tw / 2 > s[0] - 4)) continue;
+        placed.push([x - tw / 2, x + tw / 2]);
+        tickParts.push(`<line x1="${f1(x)}" x2="${f1(x)}" y1="${TOP}" y2="${VBOT}" stroke="currentColor" opacity=".07"/>`);
+        tickParts.push(`<text x="${f1(x)}" y="${XLAB}" font-size="11" text-anchor="middle" fill="currentColor" opacity="${tk.bold ? ".85" : ".6"}"${tk.bold ? ' font-weight="700"' : ""}>${tk.label}</text>`);
+      }
+
+      // previous close line on d1
+      let refLine = "";
+      if (q.range === "d1" && cur.ref != null) {
+        const ry = Y(cur.ref);
+        refLine = `<line x1="${f1(vx0)}" x2="${f1(vx1)}" y1="${f1(ry)}" y2="${f1(ry)}" stroke="currentColor" opacity=".4" stroke-dasharray="4 4"/><text x="${f1(vx0 + 2)}" y="${f1(Math.max(TOP + 10, ry - 5))}" font-size="11" fill="currentColor" opacity=".6">prev close ${px(cur.ref)}</text>`;
+      }
+
+      // price line, area fill, and dashed held-price steps over gaps
+      const drawStart = Math.max(0, visStart - 1), drawEnd = Math.min(n, visEnd + 1);
+      const lineParts = [], areaPaths = [], gapPaths = [];
+      let segPts = [], segFlag = null, runStart = null, runEnd = null;
+      const flushLine = () => {
+        if (segPts.length >= 2) lineParts.push(`<polyline points="${segPts.join(" ")}" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" style="stroke:${col}"${segFlag === 1 ? ' opacity=".55"' : ""}/>`);
+        segPts = []; segFlag = null;
+      };
+      const flushArea = () => {
+        if (runStart != null && runEnd != null && runEnd > runStart) {
+          let d = "M" + f1(X(P[runStart][0])) + "," + PBOT;
+          for (let j = runStart; j <= runEnd; j++) d += " L" + f1(X(P[j][0])) + "," + f1(Y(P[j][1]));
+          d += " L" + f1(X(P[runEnd][0])) + "," + PBOT + " Z";
+          areaPaths.push(d);
+        }
+        runStart = runEnd = null;
+      };
+      if (drawEnd > drawStart) {
+        runStart = runEnd = drawStart;
+        segFlag = P[drawStart][2];
+        segPts = [f1(X(P[drawStart][0])) + "," + f1(Y(P[drawStart][1]))];
+        for (let j = drawStart + 1; j < drawEnd; j++) {
+          const prev = P[j - 1], p = P[j], dt = p[0] - prev[0];
+          if (dt > drawGap) {
+            flushLine(); flushArea();
+            gapPaths.push(`<path d="M${f1(X(prev[0]))},${f1(Y(prev[1]))} H${f1(X(p[0]))} V${f1(Y(p[1]))}" fill="none" stroke="${col}" opacity=".35" stroke-width="1.5" stroke-dasharray="3 3"/>`);
+            runStart = runEnd = j;
+            segFlag = p[2];
+            segPts = [f1(X(p[0])) + "," + f1(Y(p[1]))];
+          } else {
+            const pt = f1(X(p[0])) + "," + f1(Y(p[1]));
+            if (p[2] !== segFlag) { segPts.push(pt); flushLine(); segFlag = p[2]; segPts = [pt]; }
+            else segPts.push(pt);
+            runEnd = j;
+          }
+        }
+        flushLine(); flushArea();
+      }
+      if (t1 - lastT > drawGap && t1 > lastT) {
+        const y = Y(P[n - 1][1]);
+        gapPaths.push(`<path d="M${f1(X(lastT))},${f1(y)} H${f1(X(t1))}" fill="none" stroke="${col}" opacity=".35" stroke-width="1.5" stroke-dasharray="3 3"/>`);
+      }
+      const areaSvg = areaPaths.length ? `<path d="${areaPaths.join(" ")}" fill="url(#${gid})"/>` : "";
+
+      // volume bars
+      let maxVol = 0;
+      for (const p of visPts) if (p[6] > maxVol) maxVol = p[6];
+      const volParts = [];
+      if (maxVol > 0) {
+        const barW = Math.max(1, Math.min(10, barSec * scale * 0.7));
+        for (const p of visPts) {
+          if (!(p[6] > 0)) continue;
+          const vh = Math.max(1, p[6] / maxVol * (VBOT - VTOP));
+          const fill = p[1] >= p[3] ? "var(--up)" : "var(--down)";
+          volParts.push(`<rect x="${f1(X(p[0]) - barW / 2)}" y="${f1(VBOT - vh)}" width="${f1(barW)}" height="${f1(vh)}" fill="${fill}" opacity=".75"/>`);
         }
       }
-    } else {
-      const fmtAx = q.range === "m1" ? flkrDay : flkrTime;
-      xLab = `<text x="${L}" y="${H - 8}" font-size="11" fill="currentColor" opacity=".6">${fmtAx(P[0][0])}</text><text x="${W - R}" y="${H - 8}" font-size="11" fill="currentColor" opacity=".6" text-anchor="end">${fmtAx(P[n - 1][0])}</text>`;
+
+      // end dot and hover elements
+      const ex = f1(X(lastT)), ey = f1(Y(P[n - 1][1]));
+      const endDot = `<circle class="fk-halo" cx="${ex}" cy="${ey}" r="4" style="fill:${col}"/><circle cx="${ex}" cy="${ey}" r="4" stroke="var(--surface)" stroke-width="1.5" style="fill:${col}"/>`;
+      const hoverEls = `<line class="fk-cur" y1="${TOP}" y2="${VBOT}" stroke="currentColor" opacity=".35" style="display:none"/><circle class="fk-hdot" r="4.5" stroke="var(--surface)" stroke-width="2" style="fill:${col};display:none"/>`;
+      svg.innerHTML = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.26"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>` +
+        bandParts.join("") + gridParts.join("") + tickParts.join("") + areaSvg + refLine + gapPaths.join("") + lineParts.join("") + volParts.join("") + endDot + hoverEls;
+      curLine = svg.querySelector(".fk-cur");
+      hdot = svg.querySelector(".fk-hdot");
+
+      let ya = "";
+      const lp = P[n - 1][1], ly = clamp(Y(lp), TOP + 8.5, PBOT - 8.5);
+      for (const v of levels) if (Math.abs(Y(v) - ly) >= 15) ya += `<text x="6" y="${f1(Y(v) + 4)}" font-size="11" fill="currentColor" opacity=".6">${px(v)}</text>`;
+      ya += `<rect x="2" y="${f1(ly - 8.5)}" width="52" height="17" rx="4" fill="${col}"/><text x="28" y="${f1(ly + 4)}" font-size="11" font-weight="700" text-anchor="middle" style="fill:var(--surface)">${px(lp)}</text>`;
+      yaxis.innerHTML = ya;
+
+      // stats for the visible window
+      let highP = null, lowP = null, volSum = 0;
+      for (const p of visPts) {
+        if (!highP || p[4] > highP[4]) highP = p;
+        if (!lowP || p[5] < lowP[5]) lowP = p;
+        if (p[6] > 0) volSum += p[6];
+      }
+      const firstVis = visPts.length ? visPts[0] : null, lastVis = visPts.length ? visPts[visPts.length - 1] : null;
+      const ratio = firstVis && lastVis && firstVis[1] ? lastVis[1] / firstVis[1] - 1 : null;
+      const stats = [
+        h("div", { class: "fk-cstat" }, h("div", { class: "k", text: "High in view" }), h("div", { class: "v" }, highP ? px(highP[4]) : "–", h("small", { text: highP ? flkrStamp(highP[0], cur.daily) : "no trades in view" }))),
+        h("div", { class: "fk-cstat" }, h("div", { class: "k", text: "Low in view" }), h("div", { class: "v" }, lowP ? px(lowP[5]) : "–", h("small", { text: lowP ? flkrStamp(lowP[0], cur.daily) : "no trades in view" }))),
+        h("div", { class: "fk-cstat" }, h("div", { class: "k", text: "Change in view" }), h("div", { class: "v " + cls(ratio), text: ratio == null ? "–" : (ratio > 0 ? "▲ " : ratio < 0 ? "▼ " : "") + pct(ratio, 2) })),
+        h("div", { class: "fk-cstat" }, h("div", { class: "k", text: "Shares traded in view" }), h("div", { class: "v", text: big(volSum) }))
+      ];
+      cstats.replaceChildren(...stats);
+      syncCursor();
     }
-    const ex = f1(X(n - 1)), ey = f1(Y(P[n - 1][1]));
-    const endDot = `<circle class="fk-halo" cx="${ex}" cy="${ey}" r="4" style="fill:${col}"/><circle cx="${ex}" cy="${ey}" r="4" stroke="var(--surface)" stroke-width="1.5" style="fill:${col}"/>`;
-    const svgText = `<svg class="fk-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${q.sym} price chart"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.26"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>` +
-      grid + area + refLine + lines + yLab + xLab + endDot +
-      `<line class="fk-cur" y1="${Tp}" y2="${H - B}" stroke="currentColor" opacity=".35" style="display:none"/><circle class="fk-hdot" r="4.5" stroke="var(--surface)" stroke-width="2" style="fill:${col};display:none"/></svg>`;
-    const wrap = h("div", { class: "fk-svgwrap" });
-    wrap.innerHTML = svgText;   // only numbers formatted above, px() text and Intl-formatted times go into this string
-    const svg = wrap.querySelector("svg"), curLine = svg.querySelector(".fk-cur"), dot = svg.querySelector(".fk-hdot"), tip = h("div", { class: "fk-tip" });
-    tip.hidden = true;
-    wrap.append(tip);
-    const hide = () => { q.hover = null; tip.hidden = true; curLine.style.display = dot.style.display = "none"; };
-    const show = ev => {
-      const r = svg.getBoundingClientRect(), vx = (ev.clientX - r.left) / r.width * W;
-      if (vx < L - 6 || vx > W - R + 6) return hide();
+
+    function hide() {
+      q.hover = null;
+      tip.hidden = true;
+      if (curLine) curLine.style.display = "none";
+      if (hdot) hdot.style.display = "none";
+    }
+    function show(ev) {
+      if (!view) return;
+      const r = svg.getBoundingClientRect();
+      if (!r.width) return;
+      const vx = (ev.clientX - r.left) * (svgW / r.width);
+      if (vx < view.vx0 - 2 || vx > view.vx1 + 2) return hide();
       q.hover = { clientX: ev.clientX, clientY: ev.clientY };
-      const i = Math.min(Math.max(Math.round((vx - L) / (W - L - R) * (n - 1)), 0), n - 1), p = P[i];
-      curLine.setAttribute("x1", f1(X(i))); curLine.setAttribute("x2", f1(X(i))); curLine.style.display = "";
-      dot.setAttribute("cx", f1(X(i))); dot.setAttribute("cy", f1(Y(p[1]))); dot.style.display = "";
-      const lines2 = [h("b", { text: px(p[1]) }), h("span", { text: q.range === "m1" ? flkrDay(p[0]) : flkrTime(p[0]) + " · " + flkrPart(p[0]) })];
-      if (q.range === "d1" && cur.ref != null) lines2.push(h("div", { text: pct((p[1] - cur.ref) / cur.ref, 2) + " vs the previous close" }));
-      tip.replaceChildren(...lines2);
+      const targetT = Math.max(t0, Math.min(t1, t0 + (vx - 6) / (svgW - 12) * span));
+      const p = P[nearestIdx(P, targetT)];
+      const far = Math.abs(targetT - p[0]) > gapSec;
+      let linesTip;
+      if (far) {
+        let heldIdx = lb(P, targetT) - 1;
+        if (heldIdx < 0) heldIdx = 0;
+        const hp = P[heldIdx], hx = X(targetT), hy = clamp(view.Y(hp[1]), TOP, PBOT);
+        if (curLine) { curLine.setAttribute("x1", f1(hx)); curLine.setAttribute("x2", f1(hx)); curLine.style.display = ""; }
+        if (hdot) { hdot.setAttribute("cx", f1(hx)); hdot.setAttribute("cy", f1(hy)); hdot.style.display = ""; }
+        linesTip = [h("b", { text: "no trades" }), h("div", { text: flkrStamp(targetT, cur.daily) }), h("div", { text: flkrSession(targetT) }), h("div", { text: "Last price " + px(hp[1]) })];
+      } else {
+        const px0 = X(p[0]), py0 = view.Y(p[1]);
+        if (curLine) { curLine.setAttribute("x1", f1(px0)); curLine.setAttribute("x2", f1(px0)); curLine.style.display = ""; }
+        if (hdot) { hdot.setAttribute("cx", f1(px0)); hdot.setAttribute("cy", f1(py0)); hdot.style.display = ""; }
+        linesTip = [h("b", { text: px(p[1]) }), h("div", { text: flkrStamp(p[0], cur.daily) }), h("div", { text: flkrSession(p[0]) }),
+          h("div", { text: "Open " + px(p[3]) + " · High " + px(p[4]) }), h("div", { text: "Low " + px(p[5]) + " · Close " + px(p[1]) })];
+        if (p[6] > 0) linesTip.push(h("div", { text: "Volume " + fmt(p[6]) }));
+        if (q.range === "d1") {
+          if (cur.ref != null) linesTip.push(h("div", { text: pct((p[1] - cur.ref) / cur.ref, 2) + " vs the previous close" }));
+        } else if (view.viewFirst) {
+          linesTip.push(h("div", { text: pct(p[1] / view.viewFirst - 1, 2) + " from the start of this view" }));
+        }
+      }
+      tip.replaceChildren(...linesTip);
       tip.hidden = false;
       const br = wrap.getBoundingClientRect(), cx = ev.clientX - br.left;
-      tip.style.left = (cx > br.width / 2 ? Math.max(0, cx - tip.offsetWidth - 14) : cx + 14) + "px";
+      tip.style.left = Math.max(0, Math.min(br.width - tip.offsetWidth, cx > br.width / 2 ? cx - tip.offsetWidth - 14 : cx + 14)) + "px";
+    }
+
+    const rafFn = typeof requestAnimationFrame === "function" ? requestAnimationFrame : fn => setTimeout(fn, 16);
+    function schedule() {
+      if (rafId) return;
+      rafId = rafFn(() => { rafId = 0; if (wrap.isConnected === false) return; render(); if (q.hover) show(q.hover); });
+    }
+    function onScroll() {
+      if (ignoreScroll != null) {
+        if (Math.abs((scroller.scrollLeft || 0) - ignoreScroll) <= 1.5) { ignoreScroll = null; return; }
+        ignoreScroll = null;
+      }
+      q.fromRight = Math.max(0, maxScroll - (scroller.scrollLeft || 0));
+      q.scrolledAt = Date.now();
+      schedule();
+    }
+    function onPointerDown(ev) {
+      if (ev.pointerType === "mouse" && ev.button === 0 && maxScroll > 0) {
+        dragging = true; dragId = ev.pointerId; dragStartX = ev.clientX; dragStartLeft = scroller.scrollLeft; dragMoved = false;
+        try { svg.setPointerCapture(ev.pointerId); } catch (err) {}
+        hide(); syncCursor();
+        if (ev.preventDefault) ev.preventDefault();
+        return;
+      }
+      show(ev);
+    }
+    function onPointerMove(ev) {
+      if (dragging && ev.pointerId === dragId) {
+        const dx = ev.clientX - dragStartX;
+        if (Math.abs(dx) > 2) dragMoved = true;
+        const left = clamp(dragStartLeft - dx, 0, maxScroll);
+        if (Math.abs((scroller.scrollLeft || 0) - left) >= 0.01) scroller.scrollLeft = left;
+        return;
+      }
+      show(ev);
+    }
+    function onPointerUp(ev) {
+      if (dragging && ev.pointerId === dragId) {
+        dragging = false; dragId = null;
+        try { if (svg.hasPointerCapture && svg.hasPointerCapture(ev.pointerId)) svg.releasePointerCapture(ev.pointerId); } catch (err) {}
+        syncCursor();
+        if (!dragMoved) show(ev);
+        return;
+      }
+    }
+    scroller.addEventListener("scroll", onScroll);
+    svg.addEventListener("pointerdown", onPointerDown);
+    svg.addEventListener("pointermove", onPointerMove);
+    svg.addEventListener("pointerup", onPointerUp);
+    svg.addEventListener("pointercancel", onPointerUp);
+    svg.addEventListener("pointerleave", () => { if (!dragging) hide(); });
+
+    wrap.restore = () => {
+      const target = maxScroll > 0 ? clamp(svgW - viewW - (q.fromRight || 0), 0, maxScroll) : 0;
+      const before = scroller.scrollLeft || 0;
+      ignoreScroll = Math.abs(before - target) > 0.5 ? target : null;
+      scroller.scrollLeft = target;
+      if (ignoreScroll != null) ignoreScroll = scroller.scrollLeft || target;
+      render();
+      if (q.hover) show(q.hover);
     };
-    svg.addEventListener("pointermove", show); svg.addEventListener("pointerdown", show); svg.addEventListener("pointerleave", hide);
-    wrap.restore = () => { if (q.hover) show(q.hover); };   // the card redraws as trades arrive; keep the tooltip under the pointer
-    return [top, wrap, h("p", { class: "fk-note", text: notes[q.range] })];
+    render();
+    return [top, zseg, wrap, cstats, keysBox, note];
   }
   function flkrChart(q, d) {
+    const C = d.chart && typeof d.chart === "object" ? d.chart : {};
+    if (!d.chart && !(q.hist && q.hist.chart)) return null;
     const series = {};
-    for (const k of ["d1", "d5", "m1"]) {
-      const raw = d.chart && d.chart[k];
-      if (!raw || !Array.isArray(raw.points)) continue;
-      const pts = raw.points.map(p => {
-        if (!Array.isArray(p)) return null;
-        const t = flkrN(p[0]), v = flkrN(p[1]);
-        return t == null || v == null ? null : [t, v, p[2] ? 1 : 0];
-      }).filter(Boolean);
-      if (pts.length >= 2) series[k] = { points: pts, ref: flkrN(raw.ref) };
-    }
-    const keys = Object.keys(series);
-    if (!keys.length) return null;
-    if (!series[q.range]) q.range = keys[0];
+    const mk = (raw, barSec, gap, daily, ref) => {
+      if (!raw || !Array.isArray(raw.points)) return null;
+      const pts = [];
+      for (const p of raw.points) {
+        if (!Array.isArray(p)) continue;
+        const t = flkrN(p[0]), c = flkrN(p[1]);
+        if (t == null || c == null) continue;
+        let o = c, hi = c, lo = c, v = 0;
+        if (p.length >= 7) {
+          const po = flkrN(p[3]), ph = flkrN(p[4]), pl = flkrN(p[5]), pv = flkrN(p[6]);
+          if (po != null) o = po;
+          if (ph != null) hi = ph;
+          if (pl != null) lo = pl;
+          if (pv != null) v = pv;
+        }
+        pts.push([t, c, p[2] ? 1 : 0, o, hi, lo, v]);
+      }
+      pts.sort((a, b) => a[0] - b[0]);
+      if (pts.length < 2) return null;
+      return { points: pts, ref: ref == null ? null : ref, barSec, gap, daily: !!daily };
+    };
+    const shifted = raw => {
+      if (!raw || !Array.isArray(raw.points)) return null;
+      return { points: raw.points.map(p => Array.isArray(p) ? [flkrN(p[0]) == null ? null : flkrN(p[0]) + 57600].concat(p.slice(1)) : p) };
+    };
+    series.d1 = mk(C.d1, 300, 2700, false, C.d1 ? flkrN(C.d1.ref) : null);
+    series.d5 = mk(C.d5, 300, 2700, false, null);
+    const hc = q.hist && q.hist.chart ? q.hist.chart : null;
+    let m1 = hc ? mk(hc.m1, 1800, 5400, false, null) : null;
+    if (!m1 && C.m1) m1 = mk(shifted(C.m1), 86400, 400000, true, null);
+    series.m1 = m1;
+    series.m6 = hc ? mk(hc.m6, 3600, 10800, false, null) : null;
+    const keys = [];
+    if (series.d1) keys.push("d1");
+    keys.push("d5", "m1", "m6");
+    if (!keys.includes(q.range)) q.range = series.d1 ? "d1" : series.d5 ? "d5" : series.m1 ? "m1" : "m6";
+    if ((q.range === "m1" || q.range === "m6") && typeof pollHistory === "function") pollHistory(q);
     const box = h("div", { class: "fk-chart" });
     box.redraw = () => {
       box.replaceChildren(...flkrChartParts(q, series, keys, box.redraw, box.clientWidth));
@@ -1082,16 +1541,65 @@
     d.last = { price: t.p, time: t.t, size: t.s, src: "live", session: t.session };
     d.delayMinutes = 0;
     if (d.close) { const amount = Math.round((t.p - d.close.price) * 100) / 100; d.change = { amount, percent: Math.round(amount / d.close.price * 10000) / 100 }; }
+    const price = Math.round(t.p * 10000) / 10000;
     for (const key of ["d1", "d5"]) {
       const c = d.chart && d.chart[key];
-      if (c && c.points.length && when > c.points[c.points.length - 1][0]) {
-        const last = c.points[c.points.length - 1], point = [when, Math.round(t.p * 10000) / 10000, flag];
-        if (Math.floor(when / 300) === Math.floor(last[0] / 300)) c.points[c.points.length - 1] = point;
-        else c.points.push(point);
-      }
+      if (c && c.points) addLivePoint(c.points, when, price, flag, 300);
+    }
+    if (q.hist && q.hist.chart) {
+      if (q.hist.chart.m1 && q.hist.chart.m1.points) addLivePoint(q.hist.chart.m1.points, when, price, flag, 1800);
+      if (q.hist.chart.m6 && q.hist.chart.m6.points) addLivePoint(q.hist.chart.m6.points, when, price, flag, 3600);
     }
     if (d.day && d.day.partial && t.session === "Market open") { d.day.high = Math.max(d.day.high, t.p); d.day.low = Math.min(d.day.low, t.p); d.day.close = t.p; }
     return true;
+  }
+  function addLivePoint(points, when, price, flag, barSec) {
+    if (!points || !points.length) return;
+    const last = points[points.length - 1];
+    if (when <= last[0]) return;
+    if (Math.floor(when / barSec) === Math.floor(last[0] / barSec)) {
+      points[points.length - 1] = [when, price, flag, last[3] ?? last[1], Math.max(last[4] ?? last[1], price), Math.min(last[5] ?? last[1], price), last[6] ?? 0];
+    } else {
+      points.push([when, price, flag, price, price, price, 0]);
+    }
+  }
+  function addLastToHist(q) {
+    if (!q.hist || !q.hist.chart || !q.data || !q.data.last) return;
+    const last = q.data.last;
+    const when = Math.floor(Date.parse(last.time) / 1000);
+    if (isNaN(when)) return;
+    const price = flkrN(last.price);
+    if (price == null) return;
+    const flag = last.session === "Market open" ? 0 : 1;
+    if (q.hist.chart.m1 && q.hist.chart.m1.points) addLivePoint(q.hist.chart.m1.points, when, price, flag, 1800);
+    if (q.hist.chart.m6 && q.hist.chart.m6.points) addLivePoint(q.hist.chart.m6.points, when, price, flag, 3600);
+  }
+  async function pollHistory(q) {
+    if (q.histBusy) return;
+    if (Date.now() - (q.histAt || 0) < 15 * 60000) return;
+    q.histBusy = true;
+    try {
+      const r = await fetch(QUOTE_BASE + q.file.replace(".json", "-history.json") + "?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) throw new Error("status " + r.status);
+      const json = await r.json();
+      if (json && json.chart) {
+        q.hist = json;
+        q.histFailed = false;
+        q.histAt = Date.now();
+        addLastToHist(q);
+        paintQuote(q);
+      } else {
+        q.histFailed = !q.hist;
+        q.histAt = Date.now() - 14 * 60000;
+        paintQuote(q);
+      }
+    } catch (err) {
+      q.histFailed = !q.hist;
+      q.histAt = Date.now() - 14 * 60000;
+      paintQuote(q);
+    } finally {
+      q.histBusy = false;
+    }
   }
   async function pollLive() {
     if (!LIVE_URL || document.hidden || FK.busy) return;
@@ -1108,7 +1616,9 @@
         const first = body.ok !== false && !q.checked;
         if (body.ok !== false) q.checked = Date.now();
         if (changed || first) q.dirty = true;
-        if (q.dirty && !FK.down) { q.dirty = false; paintQuote(q); }
+        if (changed && q.hist) addLastToHist(q);
+        if (changed && (q.range === "m1" || q.range === "m6")) pollHistory(q);
+        if (q.dirty && !FK.down && Date.now() - (q.scrolledAt || 0) > 1500) { q.dirty = false; paintQuote(q); }
         else if (q.el && q.el.isConnected && q.checked) { const el = q.el.querySelector(".fk-checked"); if (el) el.textContent = flkrCheckedText(q.checked); }
       }
     } catch (err) { /* keep what is on the card; the published file still refreshes every minute */ }

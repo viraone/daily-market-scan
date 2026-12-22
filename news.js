@@ -130,6 +130,64 @@
     }
   }
 
+  function lastAtOf(sym, pts) {
+    const last = pts[pts.length - 1];
+    const t = liveTrades[sym];
+    if (t) {
+      const ts = Math.floor(Date.parse(t.t) / 1000);
+      if (Math.floor(ts / 300) * 300 === last[0] && t.p === last[4]) return ts;
+    }
+    return last[0];
+  }
+
+  function liveStats(j) {
+    const start = etTime(j.day, 4, 0);
+    const end = etTime(j.day, 20, 0);
+    const pts = j.chart.pts.filter(p => p[0] >= start && p[0] < end);
+    if (!pts.length) return;
+    let hi = -Infinity;
+    let at = null;
+    let lo = Infinity;
+    for (const p of pts) {
+      if (p[2] > hi) { hi = p[2]; at = p[0]; }
+      if (p[3] < lo) lo = p[3];
+    }
+    const last = pts[pts.length - 1][4];
+    j.dayHigh = hi;
+    j.dayHighAt = at;
+    j.dayLow = lo;
+    j.dayLast = last;
+    j.dayLastAt = lastAtOf(j.sym, pts);
+    j.highMove = (hi - j.ref) / j.ref;
+    j.lastMove = (last - j.ref) / j.ref;
+    j.kept = j.highMove > 0 ? Math.round(j.lastMove / j.highMove * 100) / 100 : null;
+  }
+
+  function nextStats(j) {
+    const n = j.next;
+    const pts = n.chart.pts;
+    if (!pts.length) return;
+    const reg = pts.filter(p => p[0] >= etTime(n.day, 9, 30) && p[0] < etTime(n.day, 16, 0));
+    n.open = reg.length ? reg[0][1] : null;
+    n.gap = n.open === null ? null : (n.open - n.prev) / n.prev;
+    let hi = -Infinity;
+    let at = null;
+    let lo = Infinity;
+    for (const p of pts) {
+      if (p[2] > hi) { hi = p[2]; at = p[0]; }
+      if (p[3] < lo) lo = p[3];
+    }
+    n.high = hi;
+    n.highAt = at;
+    n.low = lo;
+    n.last = pts[pts.length - 1][4];
+    n.lastAt = lastAtOf(j.sym, pts);
+    n.highMove = (n.high - n.prev) / n.prev;
+    n.lowMove = (n.low - n.prev) / n.prev;
+    n.lastMove = (n.last - n.prev) / n.prev;
+    n.sinceAlert = (n.last - j.price) / j.price;
+  }
+
   function setHigh(j) {
     const start = etTime(j.day, 4, 0);
     const end = etTime(j.day, 20, 0);
@@ -191,10 +249,11 @@
     if (now - tailLast >= 5000) {
       tailLast = now;
       for (const c of liveCharts) {
-        if (tailTrade(c.j)) c.dirty = true;
+        if (tailTrade(c.j)) { c.dirty = true; c.fresh = true; }
       }
     }
     for (const c of liveCharts) {
+      if (c.fresh) { c.fresh = false; try { if (c.j.onLive) c.j.onLive(); } catch (e) {} }
       if (c.dirty && !c.svg.matches(":hover")) {
         c.dirty = false;
         try { c.redraw(); } catch (e) {}
@@ -218,6 +277,7 @@
           if (mergeBars(c.j, d.bars[c.j.sym])) {
             tailTrade(c.j);
             c.dirty = true;
+            c.fresh = true;
           }
         }
       })
@@ -1279,6 +1339,32 @@
     return h("div", { class: "nm-facts" }, ...rows);
   }
 
+  function nextSummary(j) {
+    const n = j.next;
+    const prevWord = n.prevFrom === "close" ? "close" : n.prevFrom === "last" ? "last price" : "alert price";
+    return h("p", { class: "nm-nsum" },
+      "Last price " + money(n.last) + " at " + clock(n.lastAt) + ": ",
+      h("span", { class: cls(n.lastMove), text: pct(n.lastMove) }),
+      " from the " + dayLabel(j.day) + " " + prevWord + " of " + money(n.prev) + ", and ",
+      h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }),
+      " from the " + money(j.price) + " alert price."
+    );
+  }
+
+  function nextFacts(j) {
+    const n = j.next;
+    const prevWord = n.prevFrom === "close" ? "close" : n.prevFrom === "last" ? "last price" : "alert price";
+    const trend = (n.lastMove >= 0.02 ? "Up again" : n.lastMove <= -0.02 ? "Falling back" : "About flat") + (n.final ? "" : " so far");
+    return h("div", { class: "nm-facts" },
+      factRow("Open at 6:30 AM PT", n.open === null ? "Not open yet" : money(n.open) + " (" + pct(n.gap) + ")", n.open === null ? "Only pre-market prices so far." : "Compared with the " + prevWord + " the day before."),
+      factRow("High", money(n.high) + " (" + pct(n.highMove) + ")", "At " + clock(n.highAt) + "."),
+      factRow("Low", money(n.low) + " (" + pct(n.lowMove) + ")", null),
+      factRow("Last price", money(n.last) + " (" + pct(n.lastMove) + ")", "At " + clock(n.lastAt) + "."),
+      factRow("Since the alert", h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }), "From " + money(j.price) + " at the highest alert to the last price."),
+      factRow("Follow-through", trend, n.final ? "Measured against the " + prevWord + " the day before; within 2% either way counts as flat." : "The day is not over.")
+    );
+  }
+
   function nextDay(j) {
     const n = j.next;
     if (!n || !n.chart || !n.chart.pts || !n.chart.pts.length) return null;
@@ -1294,24 +1380,18 @@
       dayHighAt: n.highAt,
       capt: "Hover or touch the chart to read each 5-minute price. The dashed line is the price the day before ended at. Shaded stretches are pre-market and after-hours trading."
     };
-    const prevWord = n.prevFrom === "close" ? "close" : n.prevFrom === "last" ? "last price" : "alert price";
     const title = h("div", { class: "nm-fl", text: "The next trading day · " + dayLabel(n.day) + (n.final ? "" : " · today, still trading · the chart updates live") });
-    const summary = h("p", { class: "nm-nsum" },
-      "Last price " + money(n.last) + " at " + clock(n.lastAt) + ": ",
-      h("span", { class: cls(n.lastMove), text: pct(n.lastMove) }),
-      " from the " + dayLabel(j.day) + " " + prevWord + " of " + money(n.prev) + ", and ",
-      h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }),
-      " from the " + money(j.price) + " alert price."
-    );
-    const trend = (n.lastMove >= 0.02 ? "Up again" : n.lastMove <= -0.02 ? "Falling back" : "About flat") + (n.final ? "" : " so far");
-    const facts = h("div", { class: "nm-facts" },
-      factRow("Open at 6:30 AM PT", n.open === null ? "Not open yet" : money(n.open) + " (" + pct(n.gap) + ")", n.open === null ? "Only pre-market prices so far." : "Compared with the " + prevWord + " the day before."),
-      factRow("High", money(n.high) + " (" + pct(n.highMove) + ")", "At " + clock(n.highAt) + "."),
-      factRow("Low", money(n.low) + " (" + pct(n.lowMove) + ")", null),
-      factRow("Last price", money(n.last) + " (" + pct(n.lastMove) + ")", "At " + clock(n.lastAt) + "."),
-      factRow("Since the alert", h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }), "From " + money(j.price) + " at the highest alert to the last price."),
-      factRow("Follow-through", trend, n.final ? "Measured against the " + prevWord + " the day before; within 2% either way counts as flat." : "The day is not over.")
-    );
+    let summary = nextSummary(j);
+    let facts = nextFacts(j);
+    fake.onLive = n.final ? null : () => {
+      nextStats(j);
+      const s = nextSummary(j);
+      const f = nextFacts(j);
+      summary.replaceWith(s);
+      facts.replaceWith(f);
+      summary = s;
+      facts = f;
+    };
     return h("section", { class: "nm-next" }, title, summary, h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(fake)), h("div", { class: "nm-jright" }, facts)));
   }
 
@@ -1358,7 +1438,14 @@
       h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " (This is a rule-of-thumb guess, not proof.)" })),
       liveLine(j)
     );
-    const body = h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(j), h("p", { class: "sub nm-usual", text: usualLine(j, byEvent) })), h("div", { class: "nm-jright" }, jumpFacts(j)));
+    let facts = jumpFacts(j);
+    const body = h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(j), h("p", { class: "sub nm-usual", text: usualLine(j, byEvent) })), h("div", { class: "nm-jright" }, facts));
+    j.onLive = (j.chart && !j.chart.final) ? () => {
+      liveStats(j);
+      const f = jumpFacts(j);
+      facts.replaceWith(f);
+      facts = f;
+    } : null;
     return h("article", { class: "nm-jump" }, head, body, nextDay(j), jumpHeadlines(j));
   }
 
@@ -1629,5 +1716,5 @@
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats };
 })();

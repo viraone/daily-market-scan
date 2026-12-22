@@ -675,7 +675,7 @@
     add("text", {
       class: "nm-lbl nm-reflbl",
       x: v.r - 4,
-      y: refY - 4,
+      y: refY + 11,
       "text-anchor": "end"
     }, "Previous close " + money(j.ref));
 

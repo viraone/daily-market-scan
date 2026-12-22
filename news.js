@@ -35,6 +35,9 @@
     return DAY.format(new Date(ts * 1000));
   }
 
+  const DAYNAME = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" });
+  function dayLabel(day) { return DAYNAME.format(new Date(etTime(day, 12, 0) * 1000)); }
+
   function cls(x) {
     return x > 0 ? "up" : x < 0 ? "down" : "flat";
   }
@@ -207,6 +210,8 @@
 #tab-news .nm-cwrap { position: relative; }
 #tab-news .nm-chart .seg { margin-bottom: 8px; }
 #tab-news .nm-capt { margin-top: 6px; }
+#tab-news .nm-next { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+#tab-news .nm-nsum { margin: 4px 0 10px; }
 #tab-news .nm-tip { display: none; position: absolute; top: 28px; z-index: 3; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0,0,0,.2); max-width: 270px; }
 #tab-news .nm-tip.nm-tip-left { transform: translateX(-100%); }
 #tab-news .nm-tip .nm-tiph { margin-top: 4px; font-weight: 600; }
@@ -963,7 +968,7 @@
 
       const caption = h("div", {
         class: "sub nm-capt",
-        text: "Hover or touch the chart to read each 5-minute price. Shaded stretches are pre-market and after-hours trading, which is thinner and jumpier. The pale band behind the line is each 5-minute bar's low-to-high range. Numbered circles are headlines (the numbers match the list below; hover a circle for its title). Dots are alerts." +
+        text: (j.capt || "Hover or touch the chart to read each 5-minute price. Shaded stretches are pre-market and after-hours trading, which is thinner and jumpier. The pale band behind the line is each 5-minute bar's low-to-high range. Numbered circles are headlines (the numbers match the list below; hover a circle for its title). Dots are alerts.") +
           (j.chart.final ? "" : " The day is not over; the chart stops at the latest price (15 minutes behind).")
       });
 
@@ -1059,6 +1064,42 @@
     return h("div", { class: "nm-facts" }, ...rows);
   }
 
+  function nextDay(j) {
+    const n = j.next;
+    if (!n || !n.chart || !n.chart.pts || !n.chart.pts.length) return null;
+    const fake = {
+      sym: j.sym,
+      day: n.day,
+      ts: 0,
+      ref: n.prev,
+      chart: n.chart,
+      steps: [],
+      others: [],
+      dayHigh: n.high,
+      dayHighAt: n.highAt,
+      capt: "Hover or touch the chart to read each 5-minute price. The dashed line is the price the day before ended at. Shaded stretches are pre-market and after-hours trading."
+    };
+    const prevWord = n.prevFrom === "close" ? "close" : n.prevFrom === "last" ? "last price" : "alert price";
+    const title = h("div", { class: "nm-fl", text: "The next trading day · " + dayLabel(n.day) + (n.final ? "" : " · today, still trading (prices are 15 minutes behind)") });
+    const summary = h("p", { class: "nm-nsum" },
+      "Last price " + money(n.last) + " at " + clock(n.lastAt) + ": ",
+      h("span", { class: cls(n.lastMove), text: pct(n.lastMove) }),
+      " from the " + dayLabel(j.day) + " " + prevWord + " of " + money(n.prev) + ", and ",
+      h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }),
+      " from the " + money(j.price) + " alert price."
+    );
+    const trend = (n.lastMove >= 0.02 ? "Up again" : n.lastMove <= -0.02 ? "Falling back" : "About flat") + (n.final ? "" : " so far");
+    const facts = h("div", { class: "nm-facts" },
+      factRow("Open at 6:30 AM PT", n.open === null ? "Not open yet" : money(n.open) + " (" + pct(n.gap) + ")", n.open === null ? "Only pre-market prices so far." : "Compared with the " + prevWord + " the day before."),
+      factRow("High", money(n.high) + " (" + pct(n.highMove) + ")", "At " + clock(n.highAt) + "."),
+      factRow("Low", money(n.low) + " (" + pct(n.lowMove) + ")", null),
+      factRow("Last price", money(n.last) + " (" + pct(n.lastMove) + ")", "At " + clock(n.lastAt) + "."),
+      factRow("Since the alert", h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }), "From " + money(j.price) + " at the highest alert to the last price."),
+      factRow("Follow-through", trend, n.final ? "Measured against the " + prevWord + " the day before; within 2% either way counts as flat." : "The day is not over.")
+    );
+    return h("section", { class: "nm-next" }, title, summary, h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(fake)), h("div", { class: "nm-jright" }, facts)));
+  }
+
   function jumpHeadlines(j) {
     if (!j.others || !j.others.length) {
       return h("div", { class: "nm-heads" }, h("div", { class: "sub", text: "No headline details." }));
@@ -1102,7 +1143,7 @@
       h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " (This is a rule-of-thumb guess, not proof.)" }))
     );
     const body = h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(j), h("p", { class: "sub nm-usual", text: usualLine(j, byEvent) })), h("div", { class: "nm-jright" }, jumpFacts(j)));
-    return h("article", { class: "nm-jump" }, head, body, jumpHeadlines(j));
+    return h("article", { class: "nm-jump" }, head, body, nextDay(j), jumpHeadlines(j));
   }
 
   function jumpList(data) {
@@ -1339,5 +1380,5 @@
       });
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel };
 })();

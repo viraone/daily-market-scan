@@ -1423,8 +1423,8 @@
       kids.push(h("div", { class: "nm-fl", text: "Words to know" }));
       kids.push(h("ul", {}, ...o.explain.terms.map(t => h("li", {}, h("b", { text: t.term }), " \u2014 " + t.meaning))));
     }
-    kids.push(h("p", { class: "sub", text: o.explain.src === "filing"
-      ? "Written by an AI model (DeepSeek) after reading the notice itself. It can still be wrong. An explanation, not advice. Open the headline link above for the full notice."
+    kids.push(h("p", { class: "sub", text: (o.explain.src === "full" || o.explain.src === "filing")
+      ? "Written by an AI model (DeepSeek) after reading the whole notice, including its attachments. It can still be wrong. An explanation, not advice. Open the headline link above for the full notice."
       : "Written by an AI model (DeepSeek) from the headline alone, because the full notice could not be read. It can be wrong. An explanation, not advice." }));
     return h("div", { class: "nm-ex" }, ...kids);
   }

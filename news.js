@@ -44,6 +44,7 @@
   let liveTrades = {};
   let liveBusy = false;
   let liveLast = 0;
+  let liveGot = false;     // true once the price service has answered
 
   function liveOpen(date) {
     const parts = LIVE_ET.formatToParts(date);
@@ -54,6 +55,14 @@
     const m = Number(get("minute"));
     const minutes = h * 60 + m;
     return minutes >= 240 && minutes < 1200;
+  }
+
+  function liveGap(date) {
+    if (!liveOpen(date)) return 30000;
+    const parts = LIVE_ET.formatToParts(date);
+    const num = type => Number(parts.find(p => p.type === type).value);
+    const minutes = num("hour") * 60 + num("minute");
+    return minutes >= 570 && minutes < 960 ? 900 : 5000;     // every second in regular hours, every 5 seconds before and after
   }
 
   function liveLine(j) {
@@ -67,7 +76,13 @@
     const els = document.querySelectorAll("#tab-news .nm-live");
     for (const el of els) {
       const t = liveTrades[el.dataset.sym];
-      if (!t) continue;
+      if (!t) {
+        if (liveGot && !el.dataset.none) {
+          el.dataset.none = "1";
+          el.replaceChildren(h("span", { class: "pill", text: "Live" }), " no trade on IEX in the last 6 hours");
+        }
+        continue;
+      }
       const key = t.t + "|" + t.p;
       if (el.dataset.seen === key) continue;
       const old = parseFloat(el.dataset.p);
@@ -107,7 +122,7 @@
     if (syms.length === 0) return;
     paintLive();
     const now = Date.now();
-    const gap = liveOpen(new Date(now)) ? 900 : 30000;
+    const gap = liveGap(new Date(now));
     if (liveBusy || now - liveLast < gap) return;
     liveBusy = true;
     liveLast = now;
@@ -116,6 +131,7 @@
       .then(d => {
         if (d && d.trades) {
           liveTrades = Object.assign({}, liveTrades, d.trades);
+          liveGot = true;
           paintLive();
         }
       })

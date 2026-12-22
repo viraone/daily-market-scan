@@ -188,7 +188,33 @@
 #tab-news .nm-jtag { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
 #tab-news .nm-jbody { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 14px 22px; align-items: start; }
 #tab-news .nm-usual { margin: 8px 0 0; }
-@media (max-width: 760px) { #tab-news .nm-jbody { grid-template-columns: 1fr; } }`;
+#tab-news .nm-svg .nm-band-pre, #tab-news .nm-svg .nm-band-post { fill: var(--wash); }
+#tab-news .nm-svg .nm-band-reg { fill: transparent; }
+#tab-news .nm-svg .nm-bandlbl { fill: var(--muted); font-size: 9.5px; }
+#tab-news .nm-svg .nm-grid { stroke: var(--grid); stroke-width: 1; }
+#tab-news .nm-svg .nm-area { fill: var(--s1); fill-opacity: .16; stroke: none; }
+#tab-news .nm-svg .nm-hi { fill: var(--ink); }
+#tab-news .nm-svg .nm-hdot { fill: var(--ink2); stroke: var(--surface); stroke-width: 1.5; }
+#tab-news .nm-svg .nm-hmain .nm-hdot { fill: var(--ink); }
+#tab-news .nm-svg .nm-hnum { fill: var(--surface); font-size: 10px; font-weight: 700; }
+#tab-news .nm-svg .nm-hmark { cursor: help; }
+#tab-news .nm-svg .nm-alertlbl { fill: var(--ink); font-weight: 600; }
+#tab-news .nm-svg .nm-reflbl { fill: var(--muted); }
+@media (max-width: 760px) { #tab-news .nm-jbody { grid-template-columns: 1fr; } }
+#tab-news .nm-jbody { grid-template-columns: minmax(0, 1fr); }
+#tab-news .nm-jleft, #tab-news .nm-jright { min-width: 0; }
+#tab-news .nm-svg { max-height: none; }
+#tab-news .nm-cwrap { position: relative; }
+#tab-news .nm-chart .seg { margin-bottom: 8px; }
+#tab-news .nm-capt { margin-top: 6px; }
+#tab-news .nm-tip { display: none; position: absolute; top: 28px; z-index: 3; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0,0,0,.2); max-width: 270px; }
+#tab-news .nm-tip.nm-tip-left { transform: translateX(-100%); }
+#tab-news .nm-tip .nm-tiph { margin-top: 4px; font-weight: 600; }
+#tab-news .nm-tip .nm-tipa { margin-top: 2px; color: var(--up); font-weight: 600; }
+#tab-news .nm-svg .nm-xline { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+#tab-news .nm-svg .nm-xdot { fill: var(--s1); stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+#tab-news .nm-svg { touch-action: pan-y; }
+@media (max-width: 760px) { #tab-news .nm-cwrap { overflow-x: auto; } #tab-news .nm-cwrap .nm-svg { width: 580px; max-width: none; } }`;
 
   function filterRows(rows, state) {
     const q = state.q.trim().toLowerCase();
@@ -414,6 +440,396 @@
     return tablewrap;
   }
 
+  const ET_PARTS = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
+
+  function etParts(ts) {
+    const parts = ET_PARTS.formatToParts(new Date(ts * 1000));
+    const get = type => Number(parts.find(p => p.type === type).value);
+    return {
+      y: get("year"),
+      mo: get("month"),
+      d: get("day"),
+      h: get("hour"),
+      mi: get("minute")
+    };
+  }
+
+  function etTime(day, hh, mm) {
+    const [Y, M, D] = day.split("-").map(Number);
+    const wall = Date.UTC(Y, M - 1, D, hh, mm) / 1000;
+    let t = wall + 5 * 3600;
+    for (let i = 0; i < 2; i++) {
+      const p = etParts(t);
+      const w = Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) / 1000;
+      t += wall - w;
+    }
+    return t;
+  }
+
+  function niceTicks(min, max, n) {
+    if (max <= min) return [];
+    const raw = (max - min) / n;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+    const first = Math.ceil(min / step) * step;
+    const out = [];
+    for (let v = first; v <= max + step * 1e-9; v += step) {
+      out.push(Number(v.toFixed(6)));
+    }
+    return out;
+  }
+
+  function timeTicks(t0, t1) {
+    const span = t1 - t0;
+    const step = span <= 3 * 3600 ? 1800 : span <= 8 * 3600 ? 3600 : 7200;
+    const p = etParts(t0);
+    const sod = p.h * 3600 + p.mi * 60;
+    const first = t0 + ((step - sod % step) % step);
+    const out = [];
+    for (let v = first; v <= t1; v += step) {
+      out.push(v);
+    }
+    return out;
+  }
+
+  function chartView(j, mode) {
+    if (!j || !j.chart || !j.chart.pts) return null;
+    const dayStart = etTime(j.day, 4, 0);
+    const dayEnd = etTime(j.day, 20, 0);
+    const pts = j.chart.pts.filter(p => p[0] >= dayStart && p[0] < dayEnd);
+    if (pts.length < 2) return null;
+    const lastEnd = pts[pts.length - 1][0] + 300;
+    const headlineIn = j.ts >= dayStart && j.ts <= dayEnd;
+    let t0 = dayStart;
+    let t1 = j.chart.final ? dayEnd : lastEnd;
+    let outMode = "day";
+    if (mode === "regular") {
+      t0 = etTime(j.day, 9, 30);
+      t1 = Math.min(etTime(j.day, 16, 0), j.chart.final ? Infinity : lastEnd);
+      outMode = "regular";
+    } else if (mode === "headline" && headlineIn) {
+      const ats = (j.steps || []).map(s => s.at);
+      t0 = Math.max(dayStart, Math.floor((Math.min(j.ts, ...ats) - 3600) / 300) * 300);
+      t1 = Math.min(dayEnd, lastEnd, Math.max(j.ts, ...ats) + 7200);
+      outMode = "headline";
+    }
+    let bars = pts.filter(p => p[0] >= t0 && p[0] < t1);
+    if (bars.length < 2 && outMode !== "day") {
+      return chartView(j, "day");
+    }
+    if (bars.length < 2) return null;
+    let ymin = Math.min(j.ref, ...bars.map(b => b[3]));
+    let ymax = Math.max(j.ref, ...bars.map(b => b[2]));
+    const pad = (ymax - ymin) * 0.06 || ymax * 0.01;
+    ymin -= pad;
+    ymax += pad;
+    const W = 640;
+    const H = 270;
+    const l = 56;
+    const r = 584;
+    const t = 24;
+    const b = 236;
+    return {
+      mode: outMode,
+      t0,
+      t1,
+      bars,
+      ymin,
+      ymax,
+      W,
+      H,
+      l,
+      r,
+      t,
+      b,
+      headlineIn,
+      dayStart,
+      dayEnd,
+      x: ts => l + (ts - t0) / (t1 - t0) * (r - l),
+      y: v => b - (v - ymin) / (ymax - ymin) * (b - t)
+    };
+  }
+
+  function paintChart(svg, j, v) {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    function add(tag, attrs, text) {
+      const el = svgEl(tag, attrs);
+      if (text !== undefined && text !== null) {
+        el.textContent = text;
+      }
+      svg.appendChild(el);
+      return el;
+    }
+
+    const clockFmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York",
+      hour: "numeric",
+      minute: "2-digit"
+    });
+
+    function formatClock(ts) {
+      let s = clockFmt.format(new Date(ts * 1000));
+      return s.replace(":00", "");
+    }
+
+    // 1. Session bands
+    const sessions = [
+      { from: etTime(j.day, 4, 0), to: etTime(j.day, 9, 30), cls: "nm-band nm-band-pre", label: "Pre-market" },
+      { from: etTime(j.day, 9, 30), to: etTime(j.day, 16, 0), cls: "nm-band nm-band-reg", label: "Regular hours" },
+      { from: etTime(j.day, 16, 0), to: etTime(j.day, 20, 0), cls: "nm-band nm-band-post", label: "After hours" }
+    ];
+
+    for (const s of sessions) {
+      const from = Math.max(s.from, v.t0);
+      const to = Math.min(s.to, v.t1);
+      if (from >= to) continue;
+      
+      const x = v.x(from);
+      const w = v.x(to) - x;
+      if (w <= 0) continue;
+
+      add("rect", {
+        class: s.cls,
+        x: x,
+        y: v.t,
+        width: w,
+        height: v.b - v.t
+      });
+
+      if (w > 70) {
+        add("text", {
+          class: "nm-lbl nm-bandlbl",
+          x: x + 4,
+          y: v.b - 22
+        }, s.label);
+      }
+    }
+
+    // 2. Price grid
+    const ticks = niceTicks(v.ymin, v.ymax, 5);
+    for (const val of ticks) {
+      const y = v.y(val);
+      add("line", {
+        class: "nm-grid",
+        x1: v.l,
+        y1: y,
+        x2: v.r,
+        y2: y
+      });
+      add("text", {
+        class: "nm-lbl",
+        x: v.l - 6,
+        y: y + 3,
+        "text-anchor": "end"
+      }, money(val));
+      add("text", {
+        class: "nm-lbl",
+        x: v.r + 6,
+        y: y + 3,
+        "text-anchor": "start"
+      }, pct((val - j.ref) / j.ref, 0));
+    }
+
+    // 3. Time axis
+    const timeTicksList = timeTicks(v.t0, v.t1);
+    for (const ts of timeTicksList) {
+      const x = v.x(ts);
+      add("line", {
+        class: "nm-grid nm-vgrid",
+        x1: x,
+        y1: v.t,
+        x2: x,
+        y2: v.b
+      });
+      add("text", {
+        class: "nm-lbl",
+        x: x,
+        y: v.b + 14,
+        "text-anchor": "middle"
+      }, formatClock(ts));
+    }
+
+    const dayFmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York",
+      weekday: "short",
+      month: "short",
+      day: "numeric"
+    });
+    const dayStr = dayFmt.format(new Date(v.t0 * 1000)) + " · Eastern Time";
+    add("text", {
+      class: "nm-lbl",
+      x: v.l,
+      y: v.H - 4
+    }, dayStr);
+
+    // 4. Previous close
+    const refY = v.y(j.ref);
+    add("line", {
+      class: "nm-ref",
+      x1: v.l,
+      y1: refY,
+      x2: v.r,
+      y2: refY
+    });
+    add("text", {
+      class: "nm-lbl nm-reflbl",
+      x: v.r - 4,
+      y: refY - 4,
+      "text-anchor": "end"
+    }, "Previous close " + money(j.ref));
+
+    // 5. Range band
+    if (v.bars.length > 0) {
+      const highPoints = v.bars.map(b => {
+        const cx = v.x(b[0] + 150);
+        const cy = v.y(b[2]);
+        return cx.toFixed(1) + "," + cy.toFixed(1);
+      });
+      const lowPoints = v.bars.slice().reverse().map(b => {
+        const cx = v.x(b[0] + 150);
+        const cy = v.y(b[3]);
+        return cx.toFixed(1) + "," + cy.toFixed(1);
+      });
+      const pointsStr = highPoints.concat(lowPoints).join(" ");
+      add("polygon", {
+        class: "nm-area",
+        points: pointsStr
+      });
+
+      // 6. Close line
+      const closePoints = v.bars.map(b => {
+        const cx = v.x(b[0] + 150);
+        const cy = v.y(b[4]);
+        return cx.toFixed(1) + "," + cy.toFixed(1);
+      });
+      add("polyline", {
+        class: "nm-line",
+        fill: "none",
+        points: closePoints.join(" ")
+      });
+    }
+
+    // 7. Day high
+    if (typeof j.dayHighAt === "number" && j.dayHighAt >= v.t0 && j.dayHighAt <= v.t1 && typeof j.dayHigh === "number") {
+      const cx = v.x(j.dayHighAt + 150);
+      const cy = v.y(j.dayHigh);
+      add("circle", {
+        class: "nm-hi",
+        r: 3,
+        cx: cx,
+        cy: cy
+      });
+      const anchor = cx > v.r - 60 ? "end" : "middle";
+      add("text", {
+        class: "nm-lbl",
+        x: cx,
+        y: cy - 7,
+        "text-anchor": anchor
+      }, "High " + money(j.dayHigh));
+    }
+
+    // 8. Headline markers
+    let earlierCount = 0;
+    if (j.others) {
+      let prevX = -1e9;
+      let lane = 0;
+      for (let i = 0; i < j.others.length; i++) {
+        const o = j.others[i];
+        if (o.ts < v.t0) {
+          earlierCount++;
+          continue;
+        }
+        if (o.ts > v.t1) continue;
+
+        const x = v.x(o.ts);
+        lane = (Math.abs(x - prevX) < 22) ? (lane + 1) % 3 : 0;
+        prevX = x;
+        const dotY = v.t + 9 + lane * 18;
+        const g = svgEl("g", {
+          class: "nm-hmark" + (o.main ? " nm-hmain" : "")
+        });
+        
+        const line = svgEl("line", {
+          class: "nm-head",
+          x1: x,
+          y1: v.t,
+          x2: x,
+          y2: v.b
+        });
+        g.appendChild(line);
+
+        const circle = svgEl("circle", {
+          class: "nm-hdot",
+          r: 8,
+          cx: x,
+          cy: dotY
+        });
+        g.appendChild(circle);
+
+        const text = svgEl("text", {
+          class: "nm-lbl nm-hnum",
+          x: x,
+          y: dotY + 3.5,
+          "text-anchor": "middle"
+        });
+        text.textContent = String(i + 1);
+        g.appendChild(text);
+
+        const title = svgEl("title", {});
+        title.textContent = (i + 1) + ". " + o.title + " (" + when(o.ts) + ")";
+        g.appendChild(title);
+
+        svg.appendChild(g);
+      }
+    }
+
+    if (earlierCount > 0) {
+      add("text", {
+        class: "nm-lbl",
+        x: v.l + 4,
+        y: v.t + 26
+      }, "◀ " + earlierCount + " earlier headline" + (earlierCount === 1 ? "" : "s"));
+    }
+
+    // 9. Alert dots
+    if (j.steps) {
+      for (const step of j.steps) {
+        if (step.at < v.t0 || step.at > v.t1) continue;
+        
+        let bar = v.bars[0];
+        for (const b of v.bars) {
+          if (b[0] <= step.at) {
+            bar = b;
+          } else {
+            break;
+          }
+        }
+
+        const x = v.x(step.at);
+        const y = v.y(step.price);
+
+        const circle = svgEl("circle", {
+          class: "nm-alert",
+          r: 4.5,
+          cx: x,
+          cy: y
+        });
+        const title = svgEl("title", {});
+        title.textContent = "Alert " + pct(step.move) + " at " + clock(step.at) + " (" + money(step.price) + ")";
+        circle.appendChild(title);
+        svg.appendChild(circle);
+
+        add("text", {
+          class: "nm-lbl nm-alertlbl",
+          x: x,
+          y: y + 17,
+          "text-anchor": "middle"
+        }, pct(step.move, 0));
+      }
+    }
+  }
+
   function svgEl(tag, attrs) {
     const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const k in attrs) {
@@ -425,125 +841,125 @@
   function jumpChart(j) {
     const noChart = h("div", { class: "nm-nochart", text: "No price chart (the price service had no 5-minute prices for this stock)." });
     try {
-      if (!j || !j.chart || !j.chart.pts || j.chart.pts.length < 2) {
-        return noChart;
-      }
-      const pts = j.chart.pts;
-      const x0 = j.chart.start;
-      const x1 = j.chart.final ? j.chart.end : pts[pts.length - 1][0] + 300;
-      const span = x1 - x0;
-      const x = t => 6 + (t - x0) / span * 348;
-
-      let ymin = j.ref;
-      let ymax = j.ref;
-      for (const p of pts) {
-        if (p[1] < ymin) ymin = p[1];
-        if (p[1] > ymax) ymax = p[1];
-      }
-      if (j.dayHigh !== null && j.dayHigh !== undefined && j.dayHigh > ymax) {
-        ymax = j.dayHigh;
-      }
-      if (ymax === ymin) {
-        const pad = ymax * 0.01;
-        ymin -= pad;
-        ymax += pad;
-      } else {
-        const pad = (ymax - ymin) * 0.08;
-        ymin -= pad;
-        ymax += pad;
-      }
-      const y = v => 112 - (v - ymin) / (ymax - ymin) * 104;
-
+      if (!chartView(j, "day")) return noChart;
+      const state = { mode: "day" };
+      let v = null;
+      let cross = null;
       const svg = svgEl("svg", {
         width: "100%",
-        viewBox: "0 0 360 130",
+        viewBox: "0 0 640 270",
         class: "nm-svg",
         role: "img",
-        "aria-label": "Price of " + j.sym + " from yesterday's close, with the headline and the alerts marked"
+        "aria-label": "Price of " + j.sym + " through the day, from 4 AM to 8 PM Eastern, with the headlines and alerts marked"
       });
-
-      svg.appendChild(svgEl("line", {
-        class: "nm-ref",
-        x1: 6,
-        y1: y(j.ref),
-        x2: 354,
-        y2: y(j.ref)
-      }));
-      svg.appendChild(svgEl("text", {
-        class: "nm-lbl",
-        x: 8,
-        y: y(j.ref) - 3
-      }));
-      svg.lastChild.textContent = "Yesterday's close " + money(j.ref);
-
-      const points = pts.map(p => x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join(" ");
-      svg.appendChild(svgEl("polyline", {
-        class: "nm-line",
-        fill: "none",
-        points: points
-      }));
-
-      const headlineInRange = j.ts >= x0 && j.ts <= x1;
-      if (headlineInRange) {
-        const hx = x(j.ts);
-        svg.appendChild(svgEl("line", {
-          class: "nm-head",
-          x1: hx,
-          y1: 8,
-          x2: hx,
-          y2: 112
-        }));
-        const lbl = svgEl("text", {
-          class: "nm-lbl",
-          x: hx > 280 ? hx - 3 : hx + 3,
-          y: 18
+      const tip = h("div", { class: "nm-tip" });
+      const wrap = h("div", { class: "nm-cwrap" }, svg, tip);
+      const btnDefs = [
+        ["Whole day", "day"],
+        ["Regular hours", "regular"]
+      ];
+      if (chartView(j, "headline") && chartView(j, "headline").mode === "headline") {
+        btnDefs.push(["Around the headline", "headline"]);
+      }
+      const btnPairs = [];
+      const buttons = btnDefs.map(([label, mode]) => {
+        const btn = h("button", {
+          type: "button",
+          "aria-pressed": String(state.mode === mode),
+          text: label,
+          onclick: () => {
+            state.mode = mode;
+            for (const [m, el] of btnPairs) {
+              el.setAttribute("aria-pressed", String(m === state.mode));
+            }
+            draw();
+          }
         });
-        if (hx > 280) {
-          lbl.setAttribute("text-anchor", "end");
-        }
-        lbl.textContent = "Headline";
-        svg.appendChild(lbl);
+        btnPairs.push([mode, btn]);
+        return btn;
+      });
+      const toolbar = h("div", { class: "seg nm-zoom", role: "group", "aria-label": "Chart time range" }, ...buttons);
+
+      function draw() {
+        v = chartView(j, state.mode) || chartView(j, "day");
+        paintChart(svg, j, v);
+        cross = svgEl("g", { class: "nm-cross", style: "display:none" });
+        const line = svgEl("line", { class: "nm-xline", y1: v.t, y2: v.b, x1: 0, x2: 0 });
+        const dot = svgEl("circle", { class: "nm-xdot", r: 4.5, cx: 0, cy: 0 });
+        cross.appendChild(line);
+        cross.appendChild(dot);
+        svg.appendChild(cross);
+        tip.style.display = "none";
       }
 
-      for (const step of j.steps) {
-        if (step.at < x0 || step.at > x1) continue;
-        let best = pts[0];
-        for (const p of pts) {
-          if (p[0] <= step.at) best = p;
-          else break;
-        }
-        const c = svgEl("circle", {
-          class: "nm-alert",
-          r: 3.5,
-          cx: x(step.at),
-          cy: y(best[1])
-        });
-        const title = svgEl("title", {});
-        title.textContent = pct(step.move) + " at " + when(step.at);
-        c.appendChild(title);
-        svg.appendChild(c);
+      function hideTip() {
+        tip.style.display = "none";
+        if (cross) cross.style.display = "none";
       }
 
-      const fmt = new Intl.DateTimeFormat("en-US", {
-        timeZone: "America/New_York",
-        hour: "numeric",
-        minute: "2-digit"
-      });
-      const leftLbl = svgEl("text", { class: "nm-lbl", x: 6, y: 125 });
-      leftLbl.textContent = fmt.format(new Date(x0 * 1000));
-      svg.appendChild(leftLbl);
-      const rightLbl = svgEl("text", { class: "nm-lbl", x: 354, y: 125, "text-anchor": "end" });
-      rightLbl.textContent = fmt.format(new Date(pts[pts.length - 1][0] * 1000));
-      svg.appendChild(rightLbl);
+      function show(evt) {
+        if (!v) return;
+        const box = svg.getBoundingClientRect();
+        const sx = (evt.clientX - box.left) / box.width * v.W;
+        if (sx < v.l || sx > v.r) {
+          hideTip();
+          return;
+        }
+        const tm = v.t0 + (sx - v.l) / (v.r - v.l) * (v.t1 - v.t0);
+        let bar = v.bars[0];
+        for (const b of v.bars) {
+          if (b[0] <= tm) bar = b;
+        }
+        const cx = v.x(bar[0] + 150);
+        const close = bar[4];
+        const line = cross.querySelector(".nm-xline");
+        const dot = cross.querySelector(".nm-xdot");
+        line.setAttribute("x1", cx);
+        line.setAttribute("x2", cx);
+        dot.setAttribute("cx", cx);
+        dot.setAttribute("cy", v.y(close));
+        cross.style.display = "";
+        const session = bar[0] < etTime(j.day, 9, 30) ? "Pre-market" : bar[0] < etTime(j.day, 16, 0) ? "Regular hours" : "After hours";
+        const rows = [];
+        rows.push(h("div", { class: "nm-tipt" }, h("b", { text: when(bar[0]) }), " · " + session));
+        rows.push(h("div", {}, "Close " + money(close) + " ", h("span", { class: cls(close - j.ref), text: "(" + pct((close - j.ref) / j.ref) + " vs previous close)" })));
+        rows.push(h("div", { class: "sub", text: "Open " + money(bar[1]) + " · High " + money(bar[2]) + " · Low " + money(bar[3]) }));
+        for (let i = 0; i < (j.others || []).length; i++) {
+          const o = j.others[i];
+          if (Math.abs(o.ts - (bar[0] + 150)) <= 300) {
+            rows.push(h("div", { class: "nm-tiph", text: "Headline " + (i + 1) + ": " + o.title }));
+          }
+        }
+        for (const step of (j.steps || [])) {
+          if (step.at >= bar[0] && step.at < bar[0] + 300) {
+            rows.push(h("div", { class: "nm-tipa", text: "Alert " + pct(step.move) + " at " + clock(step.at) + " (" + money(step.price) + ")" }));
+          }
+        }
+        tip.replaceChildren(...rows);
+        tip.style.display = "block";
+        const px = cx / v.W * box.width;
+        if (cx > v.W * 0.6) {
+          tip.classList.add("nm-tip-left");
+          tip.style.left = (px - 12) + "px";
+        } else {
+          tip.classList.remove("nm-tip-left");
+          tip.style.left = (px + 12) + "px";
+        }
+      }
+
+      svg.addEventListener("pointermove", show);
+      svg.addEventListener("pointerdown", show);
+      svg.addEventListener("pointerleave", hideTip);
+
+      draw();
 
       const caption = h("div", {
-        class: "sub",
-        text: "5-minute prices, Eastern Time. Dashed line: yesterday's close. Dots: alerts." +
-          (j.chart.final ? "" : " The day is not over; the chart stops at the latest price.") +
-          (headlineInRange ? " The vertical line is the headline." : " The headline came before this chart starts.")
+        class: "sub nm-capt",
+        text: "Hover or touch the chart to read each 5-minute price. Shaded stretches are pre-market and after-hours trading, which is thinner and jumpier. The pale band behind the line is each 5-minute bar's low-to-high range. Numbered circles are headlines (the numbers match the list below; hover a circle for its title). Dots are alerts." +
+          (j.chart.final ? "" : " The day is not over; the chart stops at the latest price (15 minutes behind).")
       });
 
-      return h("div", { class: "nm-chart" }, svg, caption);
+      return h("div", { class: "nm-chart" }, toolbar, wrap, caption);
     } catch (e) {
       return noChart;
     }
@@ -581,7 +997,7 @@
     rows.push(factRow(
       "Before the headline",
       j.before === null ? "Not known" : h("span", { class: cls(j.before), text: pct(j.before) }),
-      j.before === null ? "No price from before the headline on the same day was found." : "Already up this much from yesterday's close when the headline came out (" + money(j.headPrice) + (j.headFrom === "close" ? ", yesterday's close" : ", last 5-minute price before it") + ")."
+      j.before === null ? "No price from before the headline on the same day was found." : "Already up this much from the previous trading day's close when the headline came out (" + money(j.headPrice) + (j.headFrom === "close" ? ", the previous close" : ", last 5-minute price before it") + ")."
     ));
 
     rows.push(factRow(
@@ -612,7 +1028,7 @@
     if (j.kept !== null && j.finish !== "open" && j.finish !== "lost") {
       finishNote = "Kept " + Math.round(j.kept * 100) + "% of the high's gain by the last price.";
     } else if (j.finish === "lost") {
-      finishNote = "The last price was at or below yesterday's close.";
+      finishNote = "The last price was at or below the previous close.";
     }
     rows.push(factRow(
       "How the day ended",
@@ -639,8 +1055,8 @@
     if (!j.others || !j.others.length) {
       return h("div", { class: "nm-heads" }, h("div", { class: "sub", text: "No headline details." }));
     }
-    const items = j.others.map(o => h("div", { class: "nm-hl" + (o.main ? " nm-main" : "") },
-      h("div", { class: "sub", text: when(o.ts) + (o.main ? " · the one the alert was matched to" : "") }),
+    const items = j.others.map((o, i) => h("div", { class: "nm-hl" + (o.main ? " nm-main" : "") },
+      h("div", { class: "sub", text: "#" + (i + 1) + " · " + when(o.ts) + (o.main ? " · the one the alert was matched to" : "") }),
       h("a", { class: "link", href: o.url, target: "_blank", rel: "noopener", text: o.title }),
       h("div", {},
         h("span", { class: "pill", text: o.source }),
@@ -674,7 +1090,7 @@
   function jumpCard(j, byEvent) {
     const head = h("header", { class: "nm-jhead" },
       h("div", { class: "nm-jstock" }, stockLink(j.sym), h("span", { class: "nm-jmove " + cls(j.move), text: pct(j.move) })),
-      h("div", { class: "sub", text: money(j.ref) + " yesterday's close to " + money(j.price) + " at its highest alert · " + when(j.at) }),
+      h("div", { class: "sub", text: money(j.ref) + " previous close to " + money(j.price) + " at its highest alert · " + when(j.at) }),
       h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " (This is a rule-of-thumb guess, not proof.)" }))
     );
     const body = h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(j), h("p", { class: "sub nm-usual", text: usualLine(j, byEvent) })), h("div", { class: "nm-jright" }, jumpFacts(j)));
@@ -869,7 +1285,7 @@
     root.appendChild(h("div", { class: "kpis" }, ...tiles));
 
     root.appendChild(section("Caught while it was moving", "A headline the model scored 2 or more, then the price moved 5% or more away from where it was (10% for stocks under $1). Newest first; the 4-hour measurement is still running or waiting.", alertTable(data.live, "Move and price are at the moment the alert fired, measured from the last price before the headline.")));
-    root.appendChild(section("Jumped 10% or more, and a headline was found", fmt(data.counts.jumpsWithNews) + " of " + fmt(data.counts.jumpsAll) + " stocks that jumped 10% or more over yesterday's close in the last few days had a headline about them in the 36 hours before. Each card shows the price day, what happened before and after the headline, and every headline found.", jumpList(data)));
+    root.appendChild(section("Jumped 10% or more, and a headline was found", fmt(data.counts.jumpsWithNews) + " of " + fmt(data.counts.jumpsAll) + " stocks that jumped 10% or more over the previous trading day's close in the last few days had a headline about them in the 36 hours before. Each card shows the price day, what happened before and after the headline, and every headline found.", jumpList(data)));
     root.appendChild(explorer(data));
     const full = (title, sub, kid) => { const s = section(title, sub, kid); s.classList.add("full"); return s; };
     root.appendChild(h("div", { class: "grid" },
@@ -915,5 +1331,5 @@
       });
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView };
 })();

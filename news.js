@@ -51,6 +51,7 @@
   let barsLast = 0;
   let barsBusy = false;
   let tailLast = 0;
+  const explainOpen = new Set();
 
   function liveOpen(date) {
     const parts = LIVE_ET.formatToParts(date);
@@ -446,6 +447,15 @@
 #tab-news .nm-hl { padding: 8px 0; border-top: 1px solid var(--grid); font-size: 13.5px; }
 #tab-news .nm-hl .pill { margin: 3px 6px 0 0; display: inline-block; }
 #tab-news .nm-hl.nm-main { border-left: 3px solid var(--s1); padding-left: 9px; }
+#tab-news .nm-exbtn { display: inline-block; margin-top: 8px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--muted); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#tab-news .nm-exbtn:hover { background: var(--wash); }
+#tab-news .nm-exbtn:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+#tab-news .nm-ex { margin-top: 8px; padding: 10px 14px; background: var(--wash); border-radius: 8px; max-width: 720px; }
+#tab-news .nm-ex[hidden] { display: none; }
+#tab-news .nm-ex p { margin: 2px 0 10px; line-height: 1.45; }
+#tab-news .nm-ex p:last-child { margin-bottom: 0; }
+#tab-news .nm-ex ul { margin: 2px 0 10px; padding-left: 18px; }
+@media (max-width: 760px) { #tab-news .nm-exbtn { min-height: 44px; } }
 #tab-news .nm-link { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--border); }
 #tab-news .nm-link-strong { background: var(--ink); color: var(--page); border-color: var(--ink); }
 #tab-news .nm-link-possible { background: var(--wash); color: var(--ink); }
@@ -1395,6 +1405,60 @@
     return h("section", { class: "nm-next" }, title, summary, h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(fake)), h("div", { class: "nm-jright" }, facts)));
   }
 
+  function explainPanel(o) {
+    if (!o.explain) {
+      return h("div", { class: "nm-ex" },
+        h("p", { class: "sub", text: "No explanation yet. One is written within about 10 minutes of a headline arriving, while the market is open." })
+      );
+    }
+    const kids = [
+      h("div", { class: "nm-fl", text: "What this kind of notice is" }),
+      h("p", { text: o.explain.what }),
+      h("div", { class: "nm-fl", text: "What this one says" }),
+      h("p", { text: o.explain.says }),
+      h("div", { class: "nm-fl", text: "Why it can matter for the share price" }),
+      h("p", { text: o.explain.why })
+    ];
+    if (o.explain.terms && o.explain.terms.length) {
+      kids.push(h("div", { class: "nm-fl", text: "Words to know" }));
+      kids.push(h("ul", {}, ...o.explain.terms.map(t => h("li", {}, h("b", { text: t.term }), " \u2014 " + t.meaning))));
+    }
+    kids.push(h("p", { class: "sub", text: "Written by an AI model (DeepSeek) from the headline alone, so it can be wrong. An explanation, not advice. Open the headline link above for the full notice." }));
+    return h("div", { class: "nm-ex" }, ...kids);
+  }
+
+  function explainButton(o) {
+    const btn = h("button", {
+      type: "button",
+      class: "nm-exbtn",
+      text: "Explain",
+      "aria-expanded": "false"
+    });
+    const panel = explainPanel(o);
+    panel.hidden = true;
+
+    function set(open) {
+      panel.hidden = !open;
+      btn.textContent = open ? "Hide explanation" : "Explain";
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        explainOpen.add(o.id);
+      } else {
+        explainOpen.delete(o.id);
+      }
+    }
+
+    btn.onclick = () => {
+      set(panel.hidden);
+    };
+
+    if (explainOpen.has(o.id)) {
+      set(true);
+    }
+
+    return [btn, panel];
+  }
+
   function jumpHeadlines(j) {
     if (!j.others || !j.others.length) {
       return h("div", { class: "nm-heads" }, h("div", { class: "sub", text: "No headline details." }));
@@ -1407,7 +1471,8 @@
         h("span", { class: "pill", text: eventName(o.event) }),
         h("span", { class: "pill", text: dirWord(o.dir) + " · " + o.strength + "/5" })
       ),
-      h("div", { class: "sub", text: o.why })
+      h("div", { class: "sub", text: o.why }),
+      ...explainButton(o)
     ));
     return h("div", { class: "nm-heads" },
       h("div", { class: "nm-fl", text: j.others.length > 1 ? "All " + j.others.length + " headlines about it in the 36 hours before" : "The headline" }),
@@ -1716,5 +1781,5 @@
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton };
 })();

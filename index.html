@@ -258,7 +258,12 @@ footer { color: var(--muted); font-size: 12px; margin-top: 22px; }
 <body>
 <div class="wrap">
   <div class="brand">Daily Market Scan</div>
-  <div id="tab-scan"></div>
+  <div class="tabs" role="tablist" aria-label="Pages">
+    <button type="button" role="tab" id="tabbtn-scan" data-tab="scan" aria-selected="true" aria-controls="tab-scan">Daily scan</button>
+    <button type="button" role="tab" id="tabbtn-news" data-tab="news" aria-selected="false" aria-controls="tab-news" tabindex="-1">bullMarketWatch</button>
+  </div>
+  <div id="tab-scan" role="tabpanel" aria-labelledby="tabbtn-scan"></div>
+  <div id="tab-news" role="tabpanel" aria-labelledby="tabbtn-news" hidden></div>
   <p class="sub" style="margin-top:24px">A record of what moved and what public sources said, rebuilt each weekday morning from Alpaca's free price feed (15 minutes behind), SEC filings, and news headlines supplied through Alpaca. It is not investment advice and does not say what any stock will do.</p>
 </div>
 <script>
@@ -282,6 +287,26 @@ function h(tag, attrs = {}, ...kids) {
 
 </script>
 <script src="scan.js"></script>
-<script>window.Scan.show();</script>
+<script src="news.js"></script>
+<script>
+(function () {
+  const TABS = { scan: () => window.Scan.show(), news: () => window.NewsMoves.show() };
+  function showTab(name) {
+    if (!TABS[name]) name = "scan";
+    for (const key of Object.keys(TABS)) {
+      const on = key === name, btn = document.getElementById("tabbtn-" + key);
+      document.getElementById("tab-" + key).hidden = !on;
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+      btn.tabIndex = on ? 0 : -1;
+    }
+    history.replaceState(null, "", name === "news" ? "#bullMarketWatch" : location.pathname + location.search);
+    TABS[name]();
+  }
+  const fromHash = () => (location.hash.toLowerCase() === "#bullmarketwatch" ? "news" : "scan");
+  document.querySelectorAll(".tabs [role=tab]").forEach(btn => btn.addEventListener("click", () => showTab(btn.dataset.tab)));
+  window.addEventListener("hashchange", () => showTab(fromHash()));
+  showTab(fromHash());
+})();
+</script>
 </body>
 </html>

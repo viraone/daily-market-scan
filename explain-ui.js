@@ -677,6 +677,8 @@
 #tab-news .nx-cases { border-collapse: collapse; font-size: 12.5px; margin: 6px 0; width: 100%; }
 #tab-news .nx-cases th, #tab-news .nx-cases td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
 @media (max-width: 760px) { #tab-news .nx-two { grid-template-columns: 1fr; } }
+#tab-news .nx-sec, #tab-news .nx { min-width: 0; }
+@media (max-width: 760px) { #tab-news .nx-cases { display: block; overflow-x: auto; } #tab-news .nx-cases td:nth-child(3) { min-width: 190px; } #tab-news .nx-cases td:nth-child(1) { white-space: nowrap; } }
 @media (max-width: 760px) { #tab-news .nx-listen, #tab-news .nx-levels button { min-height: 44px; } }
 #tab-news .nx-ask[hidden] { display: none; }
 #tab-news .nx-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }

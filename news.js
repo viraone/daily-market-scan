@@ -1303,7 +1303,7 @@
 
     root.appendChild(h("p", {
       class: "asof",
-      text: "Updated " + when(data.builtTs) + " · headlines from " + dayText(data.from) + " to " + dayText(data.to)
+      text: "Updated " + when(data.builtTs) + " · headlines from " + dayText(data.from) + " to " + dayText(data.to) + " · this page checks for newer data every minute"
     }));
 
     const c = data.counts;
@@ -1361,6 +1361,40 @@
   }
 
   let started = false;
+  let stamp = null;
+  let timer = null;
+
+  function load(first) {
+    fetch("news-moves.json", { cache: "no-store" })
+      .then(r => {
+        if (!r.ok) throw new Error(r.status);
+        const s = r.headers.get("last-modified") || r.headers.get("etag");
+        return r.json().then(data => ({ data, s }));
+      })
+      .then(({ data, s }) => {
+        const y = window.scrollY;
+        render(data);
+        if (s) stamp = s;
+        if (!first) window.scrollTo(0, y);
+      })
+      .catch(() => {
+        if (first) $("#tab-news").replaceChildren(h("p", { class: "empty", text: "The news record could not be loaded." }));
+      });
+  }
+
+  function check() {
+    if (document.hidden) return;
+    const tab = $("#tab-news");
+    if (!tab || tab.offsetParent === null) return;
+    if (stamp === null) return;
+    fetch("news-moves.json", { method: "HEAD", cache: "no-store" })
+      .then(r => {
+        if (!r.ok) return;
+        const s = r.headers.get("last-modified") || r.headers.get("etag");
+        if (s && s !== stamp) load(false);
+      })
+      .catch(() => {});
+  }
 
   function show() {
     if (started) return;
@@ -1369,16 +1403,12 @@
       document.head.appendChild(h("style", { id: "nm-style", text: CSS }));
     }
     $("#tab-news").replaceChildren(h("p", { class: "empty", text: "Loading…" }));
-    fetch("news-moves.json", { cache: "no-store" })
-      .then(r => {
-        if (!r.ok) throw new Error(r.status);
-        return r.json();
-      })
-      .then(render)
-      .catch(() => {
-        $("#tab-news").replaceChildren(h("p", { class: "empty", text: "The news record could not be loaded." }));
-      });
+    load(true);
+    if (!timer) {
+      timer = setInterval(check, 60000);
+      document.addEventListener("visibilitychange", check);
+    }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load };
 })();

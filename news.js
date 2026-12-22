@@ -38,6 +38,93 @@
   const DAYNAME = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" });
   function dayLabel(day) { return DAYNAME.format(new Date(etTime(day, 12, 0) * 1000)); }
 
+  const LIVE_URL = "https://daily-scan-live.viraone.workers.dev";
+  const LIVE_CLOCK = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", second: "2-digit" });
+  const LIVE_ET = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" });
+  let liveTrades = {};
+  let liveBusy = false;
+  let liveLast = 0;
+
+  function liveOpen(date) {
+    const parts = LIVE_ET.formatToParts(date);
+    const get = type => parts.find(p => p.type === type).value;
+    const wd = get("weekday");
+    if (wd === "Sat" || wd === "Sun") return false;
+    const h = Number(get("hour"));
+    const m = Number(get("minute"));
+    const minutes = h * 60 + m;
+    return minutes >= 240 && minutes < 1200;
+  }
+
+  function liveLine(j) {
+    return h("div", { class: "nm-live", "data-sym": j.sym, "data-alert": String(j.price), "data-ref": String(j.ref) },
+      h("span", { class: "pill", text: "Live" }),
+      " waiting for a price…"
+    );
+  }
+
+  function paintLive() {
+    const els = document.querySelectorAll("#tab-news .nm-live");
+    for (const el of els) {
+      const t = liveTrades[el.dataset.sym];
+      if (!t) continue;
+      const key = t.t + "|" + t.p;
+      if (el.dataset.seen === key) continue;
+      const old = parseFloat(el.dataset.p);
+      el.dataset.seen = key;
+      el.dataset.p = String(t.p);
+      const alert = parseFloat(el.dataset.alert);
+      const ref = parseFloat(el.dataset.ref);
+      const ms = Date.parse(t.t);
+      const at = (Date.now() - ms > 12 * 3600 * 1000) ? when(Math.floor(ms / 1000)) : LIVE_CLOCK.format(new Date(ms)) + " PT";
+      el.replaceChildren(
+        h("span", { class: "pill", text: "Live" }),
+        " ",
+        h("b", { text: money(t.p) }),
+        " ",
+        h("span", { class: cls(t.p - alert), text: pct((t.p - alert) / alert) }),
+        " vs the " + money(alert) + " alert price · ",
+        h("span", { class: cls(t.p - ref), text: pct((t.p - ref) / ref) }),
+        " vs the " + money(ref) + " close before the jump",
+        h("span", { class: "sub", text: " · last trade " + at + " · " + t.session + " · IEX, real time" })
+      );
+      if (Number.isFinite(old) && old !== t.p) {
+        const tickClass = t.p > old ? "nm-tick-up" : "nm-tick-down";
+        el.classList.add(tickClass);
+        setTimeout(() => {
+          el.classList.remove("nm-tick-up");
+          el.classList.remove("nm-tick-down");
+        }, 700);
+      }
+    }
+  }
+
+  function liveTick() {
+    if (document.hidden) return;
+    const tab = $("#tab-news");
+    if (!tab || tab.offsetParent === null) return;
+    const syms = [...new Set([...document.querySelectorAll("#tab-news .nm-live")].map(el => el.dataset.sym))].filter(s => /^[A-Z]{1,5}$/.test(s)).slice(0, 40);
+    if (syms.length === 0) return;
+    paintLive();
+    const now = Date.now();
+    const gap = liveOpen(new Date(now)) ? 900 : 30000;
+    if (liveBusy || now - liveLast < gap) return;
+    liveBusy = true;
+    liveLast = now;
+    fetch(LIVE_URL + "/?symbols=" + syms.join(","), { cache: "no-store", signal: AbortSignal.timeout(5000) })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d && d.trades) {
+          liveTrades = Object.assign({}, liveTrades, d.trades);
+          paintLive();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        liveBusy = false;
+      });
+  }
+
   function cls(x) {
     return x > 0 ? "up" : x < 0 ? "down" : "flat";
   }
@@ -212,6 +299,10 @@
 #tab-news .nm-capt { margin-top: 6px; }
 #tab-news .nm-next { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 #tab-news .nm-nsum { margin: 4px 0 10px; }
+#tab-news .nm-live { margin-top: 8px; font-size: 13px; }
+#tab-news .nm-live b { font-size: 15px; padding: 0 3px; border-radius: 4px; transition: background-color .6s; }
+#tab-news .nm-live.nm-tick-up b { background-color: rgba(0, 160, 80, .28); }
+#tab-news .nm-live.nm-tick-down b { background-color: rgba(220, 50, 50, .28); }
 #tab-news .nm-tip { display: none; position: absolute; top: 28px; z-index: 3; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0,0,0,.2); max-width: 270px; }
 #tab-news .nm-tip.nm-tip-left { transform: translateX(-100%); }
 #tab-news .nm-tip .nm-tiph { margin-top: 4px; font-weight: 600; }
@@ -1140,7 +1231,8 @@
     const head = h("header", { class: "nm-jhead" },
       h("div", { class: "nm-jstock" }, stockLink(j.sym), h("span", { class: "nm-jmove " + cls(j.move), text: pct(j.move) })),
       h("div", { class: "sub", text: money(j.ref) + " previous close to " + money(j.price) + " at its highest alert · " + when(j.at) }),
-      h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " (This is a rule-of-thumb guess, not proof.)" }))
+      h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " (This is a rule-of-thumb guess, not proof.)" })),
+      liveLine(j)
     );
     const body = h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(j), h("p", { class: "sub nm-usual", text: usualLine(j, byEvent) })), h("div", { class: "nm-jright" }, jumpFacts(j)));
     return h("article", { class: "nm-jump" }, head, body, nextDay(j), jumpHeadlines(j));
@@ -1406,9 +1498,10 @@
     load(true);
     if (!timer) {
       timer = setInterval(check, 60000);
+      setInterval(liveTick, 1000);
       document.addEventListener("visibilitychange", check);
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen };
 })();

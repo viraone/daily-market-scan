@@ -52,6 +52,7 @@
   let barsBusy = false;
   let tailLast = 0;
   const explainOpen = new Set();
+  let lastRows = [];
 
   function liveOpen(date) {
     const parts = LIVE_ET.formatToParts(date);
@@ -486,6 +487,15 @@
 #tab-news .nm-svg { max-height: none; }
 #tab-news .nm-cwrap { position: relative; max-width: 560px; }
 #tab-news .nm-chart .seg { margin-bottom: 8px; }
+#tab-news .nm-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+#tab-news .nm-tools .seg { margin-bottom: 0; }
+#tab-news .nm-playbtn { min-height: 30px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--ink2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+#tab-news .nm-playbtn:hover { background: var(--wash); }
+#tab-news .nm-playbtn:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+#tab-news .nm-playline { min-height: 1.5em; margin-bottom: 4px; }
+#tab-news .nm-svg .nm-cover { fill: var(--surface); }
+#tab-news .nm-svg .nm-edge { stroke: var(--ink); stroke-width: 1.5; }
+@media (max-width: 760px) { #tab-news .nm-playbtn { min-height: 44px; } }
 #tab-news .nm-capt { margin-top: 6px; }
 #tab-news .nm-next { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 #tab-news .nm-nsum { margin: 4px 0 10px; }
@@ -1168,6 +1178,7 @@
             for (const [m, el] of btnPairs) {
               el.setAttribute("aria-pressed", String(m === state.mode));
             }
+            stopPlay();
             draw();
           }
         });
@@ -1175,6 +1186,89 @@
         return btn;
       });
       const toolbar = h("div", { class: "seg nm-zoom", role: "group", "aria-label": "Chart time range" }, ...buttons);
+
+      let play = null;
+      let playBtn = null;
+      const playLine = h("div", { class: "sub nm-playline", "aria-live": "off" });
+
+      function stopPlay() {
+        if (play) {
+          cancelAnimationFrame(play.raf);
+          if (play.cover && play.cover.parentNode === svg) svg.removeChild(play.cover);
+          if (play.edge && play.edge.parentNode === svg) svg.removeChild(play.edge);
+          play = null;
+          if (playBtn) playBtn.textContent = "\u25B6 Replay";
+          playLine.textContent = "";
+        }
+      }
+
+      function frame(now) {
+        if (!play || !v || !v.bars.length) return stopPlay();
+        const DUR = 9000;
+        const first = v.bars[0][0];
+        const last = v.bars[v.bars.length - 1][0] + 300;
+        const p = Math.min(1, (now - play.start) / DUR);
+        const tm = first + (last - first) * p;
+        const x = Math.max(v.l, Math.min(v.r, v.x(tm)));
+        play.cover.setAttribute("x", x);
+        play.cover.setAttribute("y", 0);
+        play.cover.setAttribute("width", Math.max(0, v.r - x + 1));
+        play.cover.setAttribute("height", v.b + 1);
+        play.edge.setAttribute("x1", x);
+        play.edge.setAttribute("x2", x);
+        play.edge.setAttribute("y1", v.t);
+        play.edge.setAttribute("y2", v.b);
+        if (svg.lastChild !== play.edge) {
+          if (play.cover.parentNode === svg) svg.removeChild(play.cover);
+          if (play.edge.parentNode === svg) svg.removeChild(play.edge);
+          svg.appendChild(play.cover);
+          svg.appendChild(play.edge);
+        }
+        let bar = v.bars[0];
+        for (const b of v.bars) {
+          if (b[0] <= tm) bar = b;
+        }
+        let text = clock(Math.min(tm, last)) + " \u00b7 " + money(bar[4]) + " (" + pct((bar[4] - j.ref) / j.ref) + ")";
+        let lastHead = null;
+        for (let i = 0; i < (j.others || []).length; i++) {
+          const o = j.others[i];
+          if (o.ts <= tm && o.ts >= v.t0) lastHead = { i, o };
+        }
+        if (lastHead) {
+          const o = lastHead.o;
+          const title = o.title.length > 80 ? o.title.slice(0, 80) : o.title;
+          text += " \u00b7 Headline " + (lastHead.i + 1) + " published " + clock(o.ts) + ": " + title;
+        }
+        playLine.textContent = text;
+        if (p >= 1) {
+          stopPlay();
+          playLine.textContent = "Replay finished \u00b7 " + text;
+        } else {
+          play.raf = requestAnimationFrame(frame);
+        }
+      }
+
+      if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+        playBtn = h("button", {
+          type: "button",
+          class: "nm-playbtn",
+          text: "\u25B6 Replay",
+          onclick: () => {
+            if (play) {
+              stopPlay();
+              return;
+            }
+            hideTip();
+            const cover = svgEl("rect", { class: "nm-cover" });
+            const edge = svgEl("line", { class: "nm-edge" });
+            svg.appendChild(cover);
+            svg.appendChild(edge);
+            play = { raf: 0, start: performance.now(), cover, edge };
+            playBtn.textContent = "\u25A0 Stop";
+            play.raf = requestAnimationFrame(frame);
+          }
+        });
+      }
 
       function draw() {
         v = chartView(j, state.mode) || chartView(j, "day");
@@ -1194,6 +1288,7 @@
       }
 
       function show(evt) {
+        if (play) return;
         if (!v) return;
         const box = svg.getBoundingClientRect();
         const sx = (evt.clientX - box.left) / box.width * v.W;
@@ -1257,7 +1352,10 @@
           (j.chart.final ? "" : " The day is not over: the line keeps growing while this page is open. Its newest 15 minutes come from one exchange (IEX), and the last point is the latest trade.")
       });
 
-      return h("div", { class: "nm-chart" }, toolbar, wrap, caption);
+      const toolKids = [toolbar];
+      if (playBtn) toolKids.push(playBtn);
+      const tools = h("div", { class: "nm-tools" }, ...toolKids);
+      return h("div", { class: "nm-chart" }, tools, playLine, wrap, caption);
     } catch (e) {
       return noChart;
     }
@@ -1406,6 +1504,9 @@
   }
 
   function explainPanel(o) {
+    if (window.NewsExplain) {                 // explain-ui.js: reading levels, sources, timeline, past cases, questions
+      try { return window.NewsExplain.panel(o, { rows: lastRows, eventName, pct, money, askUrl: LIVE_URL }); } catch (e) {}
+    }
     if (!o.explain) {
       return h("div", { class: "nm-ex" },
         h("p", { class: "sub", text: "No explanation yet. One is written within about 10 minutes of a headline arriving, while the market is open." })
@@ -1436,10 +1537,17 @@
       text: "Explain",
       "aria-expanded": "false"
     });
-    const panel = explainPanel(o);
+    let panel = h("div", { class: "nm-ex" });   // filled the first time it is opened: 32 full panels up front would slow the page
+    let built = false;
     panel.hidden = true;
 
     function set(open) {
+      if (open && !built) {
+        built = true;
+        const real = explainPanel(o);
+        panel.replaceWith(real);
+        panel = real;
+      }
       panel.hidden = !open;
       btn.textContent = open ? "Hide explanation" : "Explain";
       btn.setAttribute("aria-expanded", open ? "true" : "false");
@@ -1658,6 +1766,7 @@
   }
 
   function render(data) {
+    lastRows = (data && data.rows) || [];
     const root = $("#tab-news");
     root.replaceChildren();
 

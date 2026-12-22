@@ -346,6 +346,25 @@
     return 20 + ((c + 0.2) / 0.4) * 360;
   }
 
+  function bins(ends) {
+    const counts = new Array(20).fill(0);
+    let flat = 0;
+    for (const v of ends) {
+      if (v === 0) {
+        flat++;
+        continue;
+      }
+      if (v > 0) {
+        const idx = 10 + Math.min(9, Math.floor(v / 0.02));
+        counts[idx]++;
+      } else {
+        const idx = 9 - Math.min(9, Math.floor(-v / 0.02));
+        counts[idx]++;
+      }
+    }
+    return { counts: counts, flat: flat };
+  }
+
   function similarSection(o, ctx) {
     const rows = (ctx && ctx.rows) || [];
     const eventName = (ctx && ctx.eventName) || ((k) => k);
@@ -354,6 +373,7 @@
       ((n) => (n >= 0 ? "+" : "") + (n * 100).toFixed(1) + "%");
     const s = similarCases(rows, o, 6);
     if (!s) return null;
+    const span = rows.filter((r) => r.event === o.event && r.day).map((r) => r.day).sort();
     const sec = el("div", { class: "nx-sec" });
     sec.appendChild(
       el("div", { class: "nm-fl", text: "What happened after news like this" })
@@ -364,7 +384,7 @@
           s.n +
           " earlier headlines of this kind (" +
           eventName(o.event) +
-          ") were measured. In the 4 trading hours after each one: " +
+          ") were measured, from " + span[0] + " to " + span[span.length - 1] + ". In the 4 trading hours after each one: " +
           s.movedN +
           " moved 5% or more at some point. At the end, " +
           s.upN +
@@ -376,66 +396,183 @@
       })
     );
     const svgNS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(svgNS, "svg");
-    svg.setAttribute("class", "nx-dots");
-    svg.setAttribute("viewBox", "0 0 400 52");
-    svg.setAttribute("width", "100%");
-    svg.setAttribute("role", "img");
-    svg.setAttribute(
-      "aria-label",
-      "Where each of the " +
-        s.n +
-        " earlier cases ended after 4 trading hours, from minus 20% to plus 20%"
-    );
-    const axis = document.createElementNS(svgNS, "line");
-    axis.setAttribute("x1", "20");
-    axis.setAttribute("y1", "30");
-    axis.setAttribute("x2", "380");
-    axis.setAttribute("y2", "30");
-    axis.setAttribute("class", "nx-axis");
-    svg.appendChild(axis);
-    const ticks = [
-      { v: -0.2, label: "-20%" },
-      { v: -0.1, label: "-10%" },
-      { v: 0, label: "0" },
-      { v: 0.1, label: "+10%" },
-      { v: 0.2, label: "+20%" },
-    ];
-    for (const t of ticks) {
-      const x = xOf(t.v);
-      const tick = document.createElementNS(svgNS, "line");
-      tick.setAttribute("x1", String(x));
-      tick.setAttribute("y1", "26");
-      tick.setAttribute("x2", String(x));
-      tick.setAttribute("y2", "34");
-      tick.setAttribute("class", "nx-axis");
-      svg.appendChild(tick);
-      const txt = document.createElementNS(svgNS, "text");
-      txt.setAttribute("x", String(x));
-      txt.setAttribute("y", "47");
-      txt.setAttribute("text-anchor", "middle");
-      txt.setAttribute("class", "nx-tick");
-      txt.textContent = t.label;
-      svg.appendChild(txt);
+    if (s.n > 80) {
+      const b = bins(s.ends);
+      const counts = b.counts;
+      const flat = b.flat;
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("class", "nx-dots nx-hist");
+      svg.setAttribute("viewBox", "0 0 400 100");
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("role", "img");
+      svg.setAttribute(
+        "aria-label",
+        "How many of the " +
+          s.n +
+          " earlier cases ended in each 2% step after 4 trading hours, from minus 20% to plus 20%"
+      );
+      const max = Math.max(1, ...counts);
+      let maxIdx = 0;
+      let maxCount = counts[0];
+      for (let i = 1; i < 20; i++) {
+        if (counts[i] > maxCount) {
+          maxCount = counts[i];
+          maxIdx = i;
+        }
+      }
+      for (let i = 0; i < 20; i++) {
+        if (counts[i] <= 0) continue;
+        const h = Math.max(1.5, (counts[i] / max) * 66);
+        const x = 20 + i * 18 + 1;
+        const r = Math.min(3, h);
+        const path = document.createElementNS(svgNS, "path");
+        const d =
+          "M " +
+          x +
+          " 80 V " +
+          (80 - h + r) +
+          " Q " +
+          x +
+          " " +
+          (80 - h) +
+          " " +
+          (x + r) +
+          " " +
+          (80 - h) +
+          " H " +
+          (x + 16 - r) +
+          " Q " +
+          (x + 16) +
+          " " +
+          (80 - h) +
+          " " +
+          (x + 16) +
+          " " +
+          (80 - h + r) +
+          " V 80 Z";
+        path.setAttribute("d", d);
+        path.setAttribute("class", i >= 10 ? "nx-up" : "nx-down");
+        const title = document.createElementNS(svgNS, "title");
+        let label;
+        if (i === 0) {
+          label = "-18% or lower: " + counts[i] + (counts[i] === 1 ? " case" : " cases");
+        } else if (i === 19) {
+          label = "+18% or higher: " + counts[i] + (counts[i] === 1 ? " case" : " cases");
+        } else {
+          const lower = -20 + 2 * i;
+          const upper = lower + 2;
+          const lowerStr = (lower > 0 ? "+" : "") + lower + "%";
+          const upperStr = (upper > 0 ? "+" : "") + upper + "%";
+          label =
+            lowerStr +
+            " to " +
+            upperStr +
+            ": " +
+            counts[i] +
+            (counts[i] === 1 ? " case" : " cases");
+        }
+        title.textContent = label;
+        path.appendChild(title);
+        svg.appendChild(path);
+      }
+      const baseline = document.createElementNS(svgNS, "line");
+      baseline.setAttribute("x1", "20");
+      baseline.setAttribute("y1", "80");
+      baseline.setAttribute("x2", "380");
+      baseline.setAttribute("y2", "80");
+      baseline.setAttribute("class", "nx-axis");
+      svg.appendChild(baseline);
+      const tickXs = [20, 110, 200, 290, 380];
+      const tickLabels = ["-20%", "-10%", "0", "+10%", "+20%"];
+      for (let i = 0; i < tickXs.length; i++) {
+        const txt = document.createElementNS(svgNS, "text");
+        txt.setAttribute("x", String(tickXs[i]));
+        txt.setAttribute("y", "95");
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("class", "nx-tick");
+        txt.textContent = tickLabels[i];
+        svg.appendChild(txt);
+      }
+      if (maxCount > 0) {
+        const tallestX = 20 + maxIdx * 18 + 1 + 8;
+        const countTxt = document.createElementNS(svgNS, "text");
+        countTxt.setAttribute("x", String(tallestX));
+        countTxt.setAttribute("y", String(80 - 66 - 4));
+        countTxt.setAttribute("text-anchor", "middle");
+        countTxt.setAttribute("class", "nx-tick");
+        countTxt.textContent = String(maxCount);
+        svg.appendChild(countTxt);
+      }
+      sec.appendChild(svg);
+      let subText =
+        "Taller bar = more cases ended there. The end bars include anything beyond 18%.";
+      if (flat > 0) {
+        subText +=
+          " " + flat + " ended exactly where they started and are not drawn.";
+      }
+      sec.appendChild(el("p", { class: "sub", text: subText }));
+    } else {
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("class", "nx-dots");
+      svg.setAttribute("viewBox", "0 0 400 52");
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("role", "img");
+      svg.setAttribute(
+        "aria-label",
+        "Where each of the " +
+          s.n +
+          " earlier cases ended after 4 trading hours, from minus 20% to plus 20%"
+      );
+      const axis = document.createElementNS(svgNS, "line");
+      axis.setAttribute("x1", "20");
+      axis.setAttribute("y1", "30");
+      axis.setAttribute("x2", "380");
+      axis.setAttribute("y2", "30");
+      axis.setAttribute("class", "nx-axis");
+      svg.appendChild(axis);
+      const ticks = [
+        { v: -0.2, label: "-20%" },
+        { v: -0.1, label: "-10%" },
+        { v: 0, label: "0" },
+        { v: 0.1, label: "+10%" },
+        { v: 0.2, label: "+20%" },
+      ];
+      for (const t of ticks) {
+        const x = xOf(t.v);
+        const tick = document.createElementNS(svgNS, "line");
+        tick.setAttribute("x1", String(x));
+        tick.setAttribute("y1", "26");
+        tick.setAttribute("x2", String(x));
+        tick.setAttribute("y2", "34");
+        tick.setAttribute("class", "nx-axis");
+        svg.appendChild(tick);
+        const txt = document.createElementNS(svgNS, "text");
+        txt.setAttribute("x", String(x));
+        txt.setAttribute("y", "47");
+        txt.setAttribute("text-anchor", "middle");
+        txt.setAttribute("class", "nx-tick");
+        txt.textContent = t.label;
+        svg.appendChild(txt);
+      }
+      for (const end of s.ends) {
+        const circle = document.createElementNS(svgNS, "circle");
+        circle.setAttribute("r", "3.5");
+        circle.setAttribute("cy", "16");
+        circle.setAttribute("cx", String(xOf(end)));
+        let cls = "nx-flat";
+        if (end > 0) cls = "nx-up";
+        else if (end < 0) cls = "nx-down";
+        circle.setAttribute("class", cls);
+        svg.appendChild(circle);
+      }
+      sec.appendChild(svg);
+      sec.appendChild(
+        el("p", {
+          class: "sub",
+          text: "Each dot is one earlier case. Dots at the edges ended beyond 20%.",
+        })
+      );
     }
-    for (const end of s.ends) {
-      const circle = document.createElementNS(svgNS, "circle");
-      circle.setAttribute("r", "3.5");
-      circle.setAttribute("cy", "16");
-      circle.setAttribute("cx", String(xOf(end)));
-      let cls = "nx-flat";
-      if (end > 0) cls = "nx-up";
-      else if (end < 0) cls = "nx-down";
-      circle.setAttribute("class", cls);
-      svg.appendChild(circle);
-    }
-    sec.appendChild(svg);
-    sec.appendChild(
-      el("p", {
-        class: "sub",
-        text: "Each dot is one earlier case. Dots at the edges ended beyond 20%.",
-      })
-    );
     const table = el("table", { class: "nx-cases" });
     const thead = el("thead");
     const hrow = el("tr");
@@ -535,6 +672,8 @@
 #tab-news .nx-dots .nx-up { fill: var(--up); }
 #tab-news .nx-dots .nx-down { fill: var(--down); }
 #tab-news .nx-dots .nx-flat { fill: var(--muted); }
+#tab-news .nx-hist path.nx-up { fill: var(--up); }
+#tab-news .nx-hist path.nx-down { fill: var(--down); }
 #tab-news .nx-cases { border-collapse: collapse; font-size: 12.5px; margin: 6px 0; width: 100%; }
 #tab-news .nx-cases th, #tab-news .nx-cases td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
 @media (max-width: 760px) { #tab-news .nx-two { grid-template-columns: 1fr; } }
@@ -756,7 +895,7 @@
     return root;
   }
 
-  const api = { panel, splitFacts, levelText, EXTRA, todayKey, sortNext, similarCases, xOf, askError };
+  const api = { panel, splitFacts, levelText, EXTRA, todayKey, sortNext, similarCases, xOf, askError, bins };
   if (typeof window !== "undefined") window.NewsExplain = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

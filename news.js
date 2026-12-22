@@ -12,7 +12,7 @@
   }
 
   const WHEN = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone: "America/Los_Angeles",
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -21,11 +21,11 @@
   });
 
   function when(ts) {
-    return WHEN.format(new Date(ts * 1000)) + " ET";
+    return WHEN.format(new Date(ts * 1000)) + " PT";
   }
 
   const DAY = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone: "America/Los_Angeles",
     month: "short",
     day: "numeric",
     year: "numeric"
@@ -328,7 +328,7 @@
     );
 
     const ths = [
-      h("th", { text: "Headline (ET)" }),
+      h("th", { text: "Headline (PT)" }),
       h("th", { text: "Stock" }),
       h("th", { class: "n", text: "Biggest move" }),
       h("th", { text: "Low to high" }),
@@ -408,12 +408,12 @@
     }
 
     const ths = [
-      h("th", { text: "Alert (ET)" }),
+      h("th", { text: "Alert (PT)" }),
       h("th", { text: "Stock" }),
       h("th", { class: "n", text: "Move" }),
       h("th", { class: "n", text: "Price" }),
       h("th", { class: "n", text: "After the headline" }),
-      h("th", { text: "Headline (ET)" }),
+      h("th", { text: "Headline (PT)" }),
       h("th", { text: "Headline" }),
       h("th", { text: "Model's read" })
     ];
@@ -441,6 +441,14 @@
   }
 
   const ET_PARTS = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
+
+  const PT_PARTS = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", hour: "numeric", minute: "numeric" });
+
+  function ptClock(ts) {
+    const parts = PT_PARTS.formatToParts(new Date(ts * 1000));
+    const get = type => Number(parts.find(p => p.type === type).value);
+    return { h: get("hour"), mi: get("minute") };
+  }
 
   function etParts(ts) {
     const parts = ET_PARTS.formatToParts(new Date(ts * 1000));
@@ -482,7 +490,7 @@
   function timeTicks(t0, t1) {
     const span = t1 - t0;
     const step = span <= 3 * 3600 ? 1800 : span <= 8 * 3600 ? 3600 : 7200;
-    const p = etParts(t0);
+    const p = ptClock(t0);
     const sod = p.h * 3600 + p.mi * 60;
     const first = t0 + ((step - sod % step) % step);
     const out = [];
@@ -563,7 +571,7 @@
     }
 
     const clockFmt = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
+      timeZone: "America/Los_Angeles",
       hour: "numeric",
       minute: "2-digit"
     });
@@ -651,12 +659,12 @@
     }
 
     const dayFmt = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
+      timeZone: "America/Los_Angeles",
       weekday: "short",
       month: "short",
       day: "numeric"
     });
-    const dayStr = dayFmt.format(new Date(v.t0 * 1000)) + " · Eastern Time";
+    const dayStr = dayFmt.format(new Date(v.t0 * 1000)) + " · Seattle time (Pacific)";
     add("text", {
       class: "nm-lbl",
       x: v.l,
@@ -850,7 +858,7 @@
         viewBox: "0 0 640 270",
         class: "nm-svg",
         role: "img",
-        "aria-label": "Price of " + j.sym + " through the day, from 4 AM to 8 PM Eastern, with the headlines and alerts marked"
+        "aria-label": "Price of " + j.sym + " through the day, from 1 AM to 5 PM Pacific (Seattle time), with the headlines and alerts marked"
       });
       const tip = h("div", { class: "nm-tip" });
       const wrap = h("div", { class: "nm-cwrap" }, svg, tip);
@@ -966,13 +974,13 @@
   }
 
   const CLOCK = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone: "America/Los_Angeles",
     hour: "numeric",
     minute: "2-digit"
   });
 
   function clock(ts) {
-    return CLOCK.format(new Date(ts * 1000)) + " ET";
+    return CLOCK.format(new Date(ts * 1000)) + " PT";
   }
 
   const FINISH = {
@@ -1291,16 +1299,16 @@
     root.appendChild(h("div", { class: "grid" },
       full("What followed each kind of news", "For every measured headline of that kind: how often the stock moved 5% or more in the next 4 trading hours.", recordTable(data.byEvent, eventName)),
       full("By the model's score", "The model scores each headline from 1 (routine) to 5 (very strong).", recordTable(data.byStrength, k => k + " of 5")),
-      full("By time of day", "When the headline came out, Eastern time.", recordTable(data.bySession, sessionName)),
+      full("By time of day", "When the headline came out, Seattle time. The market opens at 6:30 AM and closes at 1:00 PM.", recordTable(data.bySession, sessionName)),
       full("By share price", "The price just before the headline.", recordTable(data.byPrice, k => k)),
       full("By source", "", recordTable(data.bySource, k => k)),
-      section("Day by day", "Measured headlines per day (Eastern time), newest first.", dayChart(data.byDay)),
+      section("Day by day", "Measured headlines per trading day, newest first.", dayChart(data.byDay)),
       section("Stocks that keep showing up", "Stocks with the most headlines followed by a 5% move.", symbolTable(data.bySymbol))
     ));
 
     const items = [
       h("li", { text: "Price before: the last 5-minute price before the headline that day, or the previous close if nothing had traded yet." }),
-      h("li", { text: "After: the next 4 trading hours, counting 4:00 AM to 8:00 PM Eastern on weekdays. High and low are the furthest the price went from the price before; the biggest move is whichever is further." }),
+      h("li", { text: "After: the next 4 trading hours, counting 1:00 AM to 5:00 PM Seattle time on weekdays. High and low are the furthest the price went from the price before; the biggest move is whichever is further." }),
       h("li", { text: "A headline counts as moved when the biggest move is 5% or more." }),
       h("li", { text: "Headlines: PR Newswire, Business Wire, SEC 8-K filings and Nasdaq.com. Prices: Alpaca's market data. Many small-company moves have a cause these feeds never show." }),
       h("li", { text: "The reading (direction, score from 1 to 5, and the reason) is a language model's guess from the headline and its first lines. It can be wrong." })

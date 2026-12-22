@@ -45,6 +45,12 @@
   let liveBusy = false;
   let liveLast = 0;
   let liveGot = false;     // true once the price service has answered
+  let liveActive = Date.now();   // ms time of the reader's last mouse, key, touch or scroll
+  let liveFails = 0;   // requests in a row that failed
+  let liveCharts = [];   // {j, svg, redraw, dirty}: charts of a day that is still running
+  let barsLast = 0;
+  let barsBusy = false;
+  let tailLast = 0;
 
   function liveOpen(date) {
     const parts = LIVE_ET.formatToParts(date);
@@ -57,12 +63,19 @@
     return minutes >= 240 && minutes < 1200;
   }
 
+  function liveIdle() { return Date.now() - liveActive; }
+
   function liveGap(date) {
     if (!liveOpen(date)) return 30000;
     const parts = LIVE_ET.formatToParts(date);
     const num = type => Number(parts.find(p => p.type === type).value);
     const minutes = num("hour") * 60 + num("minute");
-    return minutes >= 570 && minutes < 960 ? 900 : 5000;     // every second in regular hours, every 5 seconds before and after
+    const base = minutes >= 570 && minutes < 960 ? 900 : 5000;     // every second in regular hours, every 5 seconds before and after
+    const idle = liveIdle();
+    let gap = base;
+    if (idle > 20 * 60 * 1000) gap = Math.max(gap, 60000); else if (idle > 3 * 60 * 1000) gap = Math.max(gap, 15000);
+    if (liveFails >= 5) gap = Math.max(gap, 30000);
+    return gap;
   }
 
   function liveLine(j) {
@@ -75,6 +88,8 @@
   function paintLive() {
     const els = document.querySelectorAll("#tab-news .nm-live");
     for (const el of els) {
+      el.classList.toggle("nm-stale", liveFails >= 5);
+      el.classList.toggle("nm-slow", liveFails < 5 && liveIdle() > 3 * 60 * 1000);
       const t = liveTrades[el.dataset.sym];
       if (!t) {
         if (liveGot && !el.dataset.none) {
@@ -83,7 +98,7 @@
         }
         continue;
       }
-      const key = t.t + "|" + t.p;
+      const key = t.t + "|" + t.p + "|" + (t.src || "");
       if (el.dataset.seen === key) continue;
       const old = parseFloat(el.dataset.p);
       el.dataset.seen = key;
@@ -92,8 +107,9 @@
       const ref = parseFloat(el.dataset.ref);
       const ms = Date.parse(t.t);
       const at = (Date.now() - ms > 12 * 3600 * 1000) ? when(Math.floor(ms / 1000)) : LIVE_CLOCK.format(new Date(ms)) + " PT";
+      const delayed = t.src === "sip";
       el.replaceChildren(
-        h("span", { class: "pill", text: "Live" }),
+        h("span", { class: "pill", text: delayed ? "15 min behind" : "Live" }),
         " ",
         h("b", { text: money(t.p) }),
         " ",
@@ -101,7 +117,7 @@
         " vs the " + money(alert) + " alert price · ",
         h("span", { class: cls(t.p - ref), text: pct((t.p - ref) / ref) }),
         " vs the " + money(ref) + " close before the jump",
-        h("span", { class: "sub", text: " · last trade " + at + " · " + t.session + " · IEX, real time" })
+        h("span", { class: "sub", text: " · last trade " + at + " · " + t.session + (delayed ? " · all exchanges, 15 minutes behind" : " · IEX, real time") })
       );
       if (Number.isFinite(old) && old !== t.p) {
         const tickClass = t.p > old ? "nm-tick-up" : "nm-tick-down";
@@ -114,6 +130,101 @@
     }
   }
 
+  function setHigh(j) {
+    const start = etTime(j.day, 4, 0);
+    const end = etTime(j.day, 20, 0);
+    let hi = -Infinity;
+    let at = null;
+    for (const p of j.chart.pts) {
+      if (p[0] >= start && p[0] < end && p[2] > hi) {
+        hi = p[2];
+        at = p[0];
+      }
+    }
+    if (at !== null) {
+      j.dayHigh = hi;
+      j.dayHighAt = at;
+    }
+  }
+
+  function mergeBars(j, bars) {
+    const start = etTime(j.day, 4, 0);
+    const end = etTime(j.day, 20, 0);
+    const add = (bars || []).filter(b => b[0] >= start && b[0] < end);
+    if (!add.length) return false;
+    const old = j.chart.pts;
+    const next = old.filter(p => p[0] < add[0][0]).concat(add);
+    const a = old[old.length - 1];
+    const b = next[next.length - 1];
+    if (a && next.length === old.length && a[0] === b[0] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4]) return false;
+    j.chart.pts = next;
+    setHigh(j);
+    return true;
+  }
+
+  function tailTrade(j) {
+    const t = liveTrades[j.sym];
+    if (!t) return false;
+    const ts = Math.floor(Date.parse(t.t) / 1000);
+    if (!(ts >= etTime(j.day, 4, 0) && ts < etTime(j.day, 20, 0))) return false;
+    const slot = Math.floor(ts / 300) * 300;
+    const pts = j.chart.pts;
+    const last = pts[pts.length - 1];
+    if (!last || slot > last[0]) {
+      pts.push([slot, t.p, t.p, t.p, t.p]);
+    } else if (slot === last[0]) {
+      if (last[4] === t.p) return false;
+      last[4] = t.p;
+      last[2] = Math.max(last[2], t.p);
+      last[3] = Math.min(last[3], t.p);
+    } else {
+      return false;
+    }
+    setHigh(j);
+    return true;
+  }
+
+  function chartTick() {
+    liveCharts = liveCharts.filter(c => c.svg.isConnected);
+    if (!liveCharts.length) return;
+    const now = Date.now();
+    if (now - tailLast >= 5000) {
+      tailLast = now;
+      for (const c of liveCharts) {
+        if (tailTrade(c.j)) c.dirty = true;
+      }
+    }
+    for (const c of liveCharts) {
+      if (c.dirty && !c.svg.matches(":hover")) {
+        c.dirty = false;
+        try { c.redraw(); } catch (e) {}
+      }
+    }
+    const gap = liveIdle() > 3 * 60 * 1000 ? 120000 : 30000;
+    if (barsBusy || now - barsLast < gap || !liveOpen(new Date(now))) return;
+    barsBusy = true;
+    barsLast = now;
+    const syms = [...new Set(liveCharts.map(c => c.j.sym))].filter(s => /^[A-Z]{1,5}$/.test(s)).slice(0, 40);
+    if (!syms.length) { barsBusy = false; return; }
+    const since = Math.min(...liveCharts.map(c => {
+      const p = c.j.chart.pts;
+      return p.length ? p[p.length - 1][0] : etTime(c.j.day, 4, 0);
+    })) - 1800;
+    fetch(LIVE_URL + "/?bars=" + syms.join(",") + "&since=" + since, { cache: "no-store", signal: AbortSignal.timeout(8000) })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d || !d.bars) return;
+        for (const c of liveCharts) {
+          if (mergeBars(c.j, d.bars[c.j.sym])) {
+            tailTrade(c.j);
+            c.dirty = true;
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => { barsBusy = false; });
+  }
+
   function liveTick() {
     if (document.hidden) return;
     const tab = $("#tab-news");
@@ -121,24 +232,17 @@
     const syms = [...new Set([...document.querySelectorAll("#tab-news .nm-live")].map(el => el.dataset.sym))].filter(s => /^[A-Z]{1,5}$/.test(s)).slice(0, 40);
     if (syms.length === 0) return;
     paintLive();
+    chartTick();
     const now = Date.now();
     const gap = liveGap(new Date(now));
     if (liveBusy || now - liveLast < gap) return;
     liveBusy = true;
     liveLast = now;
     fetch(LIVE_URL + "/?symbols=" + syms.join(","), { cache: "no-store", signal: AbortSignal.timeout(5000) })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (d && d.trades) {
-          liveTrades = Object.assign({}, liveTrades, d.trades);
-          liveGot = true;
-          paintLive();
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        liveBusy = false;
-      });
+      .then(r => { if (!r.ok) { if (r.status !== 400) liveFails++; return null; } return r.json(); })
+      .then(d => { if (d && d.trades) { liveFails = 0; liveTrades = Object.assign({}, liveTrades, d.trades); liveGot = true; } paintLive(); })
+      .catch(() => { liveFails++; paintLive(); })
+      .finally(() => { liveBusy = false; });
   }
 
   function cls(x) {
@@ -319,6 +423,8 @@
 #tab-news .nm-live b { font-size: 15px; padding: 0 3px; border-radius: 4px; transition: background-color .6s; }
 #tab-news .nm-live.nm-tick-up b { background-color: rgba(0, 160, 80, .28); }
 #tab-news .nm-live.nm-tick-down b { background-color: rgba(220, 50, 50, .28); }
+#tab-news .nm-live.nm-stale::after { content: " · live prices paused: the price service is not answering"; color: var(--muted, #888); }
+#tab-news .nm-live.nm-slow::after { content: " · slowed down while nobody is using the page; move the mouse to speed up"; color: var(--muted, #888); }
 #tab-news .nm-tip { display: none; position: absolute; top: 28px; z-index: 3; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0,0,0,.2); max-width: 270px; }
 #tab-news .nm-tip.nm-tip-left { transform: translateX(-100%); }
 #tab-news .nm-tip .nm-tiph { margin-top: 4px; font-weight: 600; }
@@ -1073,10 +1179,12 @@
 
       draw();
 
+      if (!j.chart.final) { liveCharts.push({ j, svg, redraw: draw, dirty: false }); barsLast = 0; }
+
       const caption = h("div", {
         class: "sub nm-capt",
         text: (j.capt || "Hover or touch the chart to read each 5-minute price. Shaded stretches are pre-market and after-hours trading, which is thinner and jumpier. The pale band behind the line is each 5-minute bar's low-to-high range. Numbered circles are headlines (the numbers match the list below; hover a circle for its title). Dots are alerts.") +
-          (j.chart.final ? "" : " The day is not over; the chart stops at the latest price (15 minutes behind).")
+          (j.chart.final ? "" : " The day is not over: the line keeps growing while this page is open. Its newest 15 minutes come from one exchange (IEX), and the last point is the latest trade.")
       });
 
       return h("div", { class: "nm-chart" }, toolbar, wrap, caption);
@@ -1187,7 +1295,7 @@
       capt: "Hover or touch the chart to read each 5-minute price. The dashed line is the price the day before ended at. Shaded stretches are pre-market and after-hours trading."
     };
     const prevWord = n.prevFrom === "close" ? "close" : n.prevFrom === "last" ? "last price" : "alert price";
-    const title = h("div", { class: "nm-fl", text: "The next trading day · " + dayLabel(n.day) + (n.final ? "" : " · today, still trading (prices are 15 minutes behind)") });
+    const title = h("div", { class: "nm-fl", text: "The next trading day · " + dayLabel(n.day) + (n.final ? "" : " · today, still trading · the chart updates live") });
     const summary = h("p", { class: "nm-nsum" },
       "Last price " + money(n.last) + " at " + clock(n.lastAt) + ": ",
       h("span", { class: cls(n.lastMove), text: pct(n.lastMove) }),
@@ -1516,8 +1624,10 @@
       timer = setInterval(check, 60000);
       setInterval(liveTick, 1000);
       document.addEventListener("visibilitychange", check);
+      for (const type of ["pointermove", "pointerdown", "keydown", "scroll", "touchstart"]) window.addEventListener(type, () => { liveActive = Date.now(); }, { passive: true, capture: true });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) liveActive = Date.now(); });
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade };
 })();

@@ -1605,6 +1605,10 @@
     if (!LIVE_URL || document.hidden || FK.busy) return;
     const now = Date.now();
     if (!marketHours(new Date(now)) && now - FK.lastPoll < IDLE_MS) return;
+    if (FK.row && FK.row.offsetParent === null) return;      // these cards are not on screen (another tab of the page is showing)
+    const idle = now - (FK.active || now);                   // nobody at the page: every 15 seconds after 3 minutes, every minute after 20
+    const slow = idle > 1200000 ? 60000 : idle > 180000 ? 15000 : 0;
+    if (slow && now - FK.lastPoll < slow) return;
     FK.busy = true; FK.lastPoll = now;
     try {
       const r = await fetch(LIVE_URL + "/?symbols=" + QUOTES.map(q => q.sym).join(","), { cache: "no-store", signal: AbortSignal.timeout(5000) });
@@ -1664,7 +1668,9 @@
     pollLive();
     if (!FK.hooked) {
       FK.hooked = true;
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) pollQuotes(); });
+      FK.active = Date.now();
+      for (const type of ["pointermove", "pointerdown", "keydown", "scroll", "touchstart"]) window.addEventListener(type, () => { FK.active = Date.now(); }, { passive: true, capture: true });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) { FK.active = Date.now(); pollQuotes(); } });
       // a redraw between a press and a release would lose the click, so cards wait while the pointer is down
       FK.row.addEventListener("pointerdown", () => { FK.down = true; });
       for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { FK.down = false; });

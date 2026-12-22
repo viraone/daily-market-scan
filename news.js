@@ -159,7 +159,36 @@
 #tab-news .nm-bar { display: inline-block; height: 10px; background: var(--s1); border-radius: 0 3px 3px 0; vertical-align: middle; margin-right: 6px; min-width: 2px; }
 #tab-news .nm-legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); margin: 0 0 8px; }
 #tab-news .nm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
-#tab-news ul.nm-notes { margin: 0; padding-left: 18px; color: var(--ink2); font-size: 13px; line-height: 1.5; }`;
+#tab-news ul.nm-notes { margin: 0; padding-left: 18px; color: var(--ink2); font-size: 13px; line-height: 1.5; }
+#tab-news .nm-chart { min-width: 0; }
+#tab-news .nm-svg { display: block; width: 100%; height: auto; max-height: 190px; }
+#tab-news .nm-svg .nm-line { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; }
+#tab-news .nm-svg .nm-ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+#tab-news .nm-svg .nm-head { stroke: var(--ink2); stroke-width: 1.5; }
+#tab-news .nm-svg .nm-alert { fill: var(--up); stroke: var(--surface); stroke-width: 2; }
+#tab-news .nm-svg .nm-lbl { fill: var(--ink2); font-size: 10px; }
+#tab-news .nm-nochart { color: var(--muted); font-size: 12.5px; padding: 14px 0; }
+#tab-news .nm-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 16px; }
+#tab-news .nm-fl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
+#tab-news .nm-fv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#tab-news .nm-steps { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 400; }
+#tab-news .nm-heads { margin-top: 12px; }
+#tab-news .nm-hl { padding: 8px 0; border-top: 1px solid var(--grid); font-size: 13.5px; }
+#tab-news .nm-hl .pill { margin: 3px 6px 0 0; display: inline-block; }
+#tab-news .nm-hl.nm-main { border-left: 3px solid var(--s1); padding-left: 9px; }
+#tab-news .nm-link { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--border); }
+#tab-news .nm-link-strong { background: var(--ink); color: var(--page); border-color: var(--ink); }
+#tab-news .nm-link-possible { background: var(--wash); color: var(--ink); }
+#tab-news .nm-link-weak { background: transparent; color: var(--muted); border-style: dashed; }
+#tab-news .nm-jlist { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+#tab-news .nm-jump { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; background: var(--surface); }
+#tab-news .nm-jhead { margin-bottom: 10px; }
+#tab-news .nm-jstock { display: flex; align-items: baseline; gap: 10px; font-size: 20px; font-weight: 700; }
+#tab-news .nm-jmove { font-size: 20px; font-variant-numeric: tabular-nums; }
+#tab-news .nm-jtag { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
+#tab-news .nm-jbody { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 14px 22px; align-items: start; }
+#tab-news .nm-usual { margin: 8px 0 0; }
+@media (max-width: 760px) { #tab-news .nm-jbody { grid-template-columns: 1fr; } }`;
 
   function filterRows(rows, state) {
     const q = state.q.trim().toLowerCase();
@@ -385,6 +414,319 @@
     return tablewrap;
   }
 
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const k in attrs) {
+      el.setAttribute(k, attrs[k]);
+    }
+    return el;
+  }
+
+  function jumpChart(j) {
+    const noChart = h("div", { class: "nm-nochart", text: "No price chart (the price service had no 5-minute prices for this stock)." });
+    try {
+      if (!j || !j.chart || !j.chart.pts || j.chart.pts.length < 2) {
+        return noChart;
+      }
+      const pts = j.chart.pts;
+      const x0 = j.chart.start;
+      const x1 = j.chart.final ? j.chart.end : pts[pts.length - 1][0] + 300;
+      const span = x1 - x0;
+      const x = t => 6 + (t - x0) / span * 348;
+
+      let ymin = j.ref;
+      let ymax = j.ref;
+      for (const p of pts) {
+        if (p[1] < ymin) ymin = p[1];
+        if (p[1] > ymax) ymax = p[1];
+      }
+      if (j.dayHigh !== null && j.dayHigh !== undefined && j.dayHigh > ymax) {
+        ymax = j.dayHigh;
+      }
+      if (ymax === ymin) {
+        const pad = ymax * 0.01;
+        ymin -= pad;
+        ymax += pad;
+      } else {
+        const pad = (ymax - ymin) * 0.08;
+        ymin -= pad;
+        ymax += pad;
+      }
+      const y = v => 112 - (v - ymin) / (ymax - ymin) * 104;
+
+      const svg = svgEl("svg", {
+        width: "100%",
+        viewBox: "0 0 360 130",
+        class: "nm-svg",
+        role: "img",
+        "aria-label": "Price of " + j.sym + " from yesterday's close, with the headline and the alerts marked"
+      });
+
+      svg.appendChild(svgEl("line", {
+        class: "nm-ref",
+        x1: 6,
+        y1: y(j.ref),
+        x2: 354,
+        y2: y(j.ref)
+      }));
+      svg.appendChild(svgEl("text", {
+        class: "nm-lbl",
+        x: 8,
+        y: y(j.ref) - 3
+      }));
+      svg.lastChild.textContent = "Yesterday's close " + money(j.ref);
+
+      const points = pts.map(p => x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join(" ");
+      svg.appendChild(svgEl("polyline", {
+        class: "nm-line",
+        fill: "none",
+        points: points
+      }));
+
+      const headlineInRange = j.ts >= x0 && j.ts <= x1;
+      if (headlineInRange) {
+        const hx = x(j.ts);
+        svg.appendChild(svgEl("line", {
+          class: "nm-head",
+          x1: hx,
+          y1: 8,
+          x2: hx,
+          y2: 112
+        }));
+        const lbl = svgEl("text", {
+          class: "nm-lbl",
+          x: hx > 280 ? hx - 3 : hx + 3,
+          y: 18
+        });
+        if (hx > 280) {
+          lbl.setAttribute("text-anchor", "end");
+        }
+        lbl.textContent = "Headline";
+        svg.appendChild(lbl);
+      }
+
+      for (const step of j.steps) {
+        if (step.at < x0 || step.at > x1) continue;
+        let best = pts[0];
+        for (const p of pts) {
+          if (p[0] <= step.at) best = p;
+          else break;
+        }
+        const c = svgEl("circle", {
+          class: "nm-alert",
+          r: 3.5,
+          cx: x(step.at),
+          cy: y(best[1])
+        });
+        const title = svgEl("title", {});
+        title.textContent = pct(step.move) + " at " + when(step.at);
+        c.appendChild(title);
+        svg.appendChild(c);
+      }
+
+      const fmt = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+      const leftLbl = svgEl("text", { class: "nm-lbl", x: 6, y: 125 });
+      leftLbl.textContent = fmt.format(new Date(x0 * 1000));
+      svg.appendChild(leftLbl);
+      const rightLbl = svgEl("text", { class: "nm-lbl", x: 354, y: 125, "text-anchor": "end" });
+      rightLbl.textContent = fmt.format(new Date(pts[pts.length - 1][0] * 1000));
+      svg.appendChild(rightLbl);
+
+      const caption = h("div", {
+        class: "sub",
+        text: "5-minute prices, Eastern Time. Dashed line: yesterday's close. Dots: alerts." +
+          (j.chart.final ? "" : " The day is not over; the chart stops at the latest price.") +
+          (headlineInRange ? " The vertical line is the headline." : " The headline came before this chart starts.")
+      });
+
+      return h("div", { class: "nm-chart" }, svg, caption);
+    } catch (e) {
+      return noChart;
+    }
+  }
+
+  const CLOCK = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    hour: "numeric",
+    minute: "2-digit"
+  });
+
+  function clock(ts) {
+    return CLOCK.format(new Date(ts * 1000)) + " ET";
+  }
+
+  const FINISH = {
+    held: "Held the gain",
+    part: "Gave back part of it",
+    faded: "Faded",
+    lost: "Lost it",
+    open: "Day still running"
+  };
+
+  function factRow(label, valueNode, noteText) {
+    return h("div", { class: "nm-fact" },
+      h("div", { class: "nm-fl", text: label }),
+      h("div", { class: "nm-fv" }, valueNode),
+      noteText ? h("div", { class: "sub", text: noteText }) : null
+    );
+  }
+
+  function jumpFacts(j) {
+    const rows = [];
+
+    rows.push(factRow(
+      "Before the headline",
+      j.before === null ? "Not known" : h("span", { class: cls(j.before), text: pct(j.before) }),
+      j.before === null ? "No price from before the headline on the same day was found." : "Already up this much from yesterday's close when the headline came out (" + money(j.headPrice) + (j.headFrom === "close" ? ", yesterday's close" : ", last 5-minute price before it") + ")."
+    ));
+
+    rows.push(factRow(
+      "After the headline",
+      j.since === null ? "Not known" : h("span", { class: cls(j.since), text: pct(j.since) }),
+      j.since === null ? null : "From " + money(j.headPrice) + " at the headline to " + money(j.price) + " at the alert."
+    ));
+
+    rows.push(factRow(
+      "Day's high",
+      j.dayHigh === null ? "No prices" : money(j.dayHigh) + " (" + pct(j.highMove) + ")",
+      j.dayHighAt ? "At " + clock(j.dayHighAt) + "." : null
+    ));
+
+    rows.push(factRow(
+      "Day's low",
+      j.dayLow === null ? "No prices" : money(j.dayLow),
+      null
+    ));
+
+    rows.push(factRow(
+      "Last price",
+      j.dayLast === null ? "No prices" : money(j.dayLast) + " (" + pct(j.lastMove) + ")",
+      j.dayLastAt ? "At " + clock(j.dayLastAt) + "." : null
+    ));
+
+    let finishNote = null;
+    if (j.kept !== null && j.finish !== "open" && j.finish !== "lost") {
+      finishNote = "Kept " + Math.round(j.kept * 100) + "% of the high's gain by the last price.";
+    } else if (j.finish === "lost") {
+      finishNote = "The last price was at or below yesterday's close.";
+    }
+    rows.push(factRow(
+      "How the day ended",
+      FINISH[j.finish] || "Not known",
+      finishNote
+    ));
+
+    rows.push(factRow(
+      "Trades and shares at the alert",
+      j.trades === null || j.trades === undefined ? "Not saved" : j.trades.toLocaleString("en-US") + " trades, " + (j.shares === null || j.shares === undefined ? "–" : j.shares.toLocaleString("en-US")) + " shares",
+      j.trades === null || j.trades === undefined ? "Only alerts made after the newsfeed was updated to save them have these." : "Today's totals on IEX, one exchange; the whole market trades more."
+    ));
+
+    rows.push(factRow(
+      "Alerts that day",
+      h("div", { class: "nm-steps" }, ...(j.steps || []).map(s => h("span", { class: "nm-step", text: pct(s.move) + " at " + clock(s.at) + " (" + money(s.price) + ")" }))),
+      null
+    ));
+
+    return h("div", { class: "nm-facts" }, ...rows);
+  }
+
+  function jumpHeadlines(j) {
+    if (!j.others || !j.others.length) {
+      return h("div", { class: "nm-heads" }, h("div", { class: "sub", text: "No headline details." }));
+    }
+    const items = j.others.map(o => h("div", { class: "nm-hl" + (o.main ? " nm-main" : "") },
+      h("div", { class: "sub", text: when(o.ts) + (o.main ? " · the one the alert was matched to" : "") }),
+      h("a", { class: "link", href: o.url, target: "_blank", rel: "noopener", text: o.title }),
+      h("div", {},
+        h("span", { class: "pill", text: o.source }),
+        h("span", { class: "pill", text: eventName(o.event) }),
+        h("span", { class: "pill", text: dirWord(o.dir) + " · " + o.strength + "/5" })
+      ),
+      h("div", { class: "sub", text: o.why })
+    ));
+    return h("div", { class: "nm-heads" },
+      h("div", { class: "nm-fl", text: j.others.length > 1 ? "All " + j.others.length + " headlines about it in the 36 hours before" : "The headline" }),
+      ...items
+    );
+  }
+
+  function usualLine(j, byEvent) {
+    const g = byEvent.find(x => x.key === j.event);
+    if (!g || g.n < 5) {
+      return "Not enough measured headlines of this kind yet to say what usually follows.";
+    }
+    return eventName(j.event) + ": " + Math.round(g.rate * 100) + "% of " + g.n + " measured headlines of this kind were followed by a move of 5% or more in the next 4 trading hours (" + g.up + " up, " + g.down + " down).";
+  }
+
+  function linkTag(j) {
+    return h("span", {
+      class: "nm-link nm-link-" + j.link,
+      title: (j.linkWhy || []).join(" "),
+      text: ({ strong: "Strong link", possible: "Possible link", weak: "Weak link" })[j.link] || "Link unknown"
+    });
+  }
+
+  function jumpCard(j, byEvent) {
+    const head = h("header", { class: "nm-jhead" },
+      h("div", { class: "nm-jstock" }, stockLink(j.sym), h("span", { class: "nm-jmove " + cls(j.move), text: pct(j.move) })),
+      h("div", { class: "sub", text: money(j.ref) + " yesterday's close to " + money(j.price) + " at its highest alert · " + when(j.at) }),
+      h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " (This is a rule-of-thumb guess, not proof.)" }))
+    );
+    const body = h("div", { class: "nm-jbody" }, h("div", { class: "nm-jleft" }, jumpChart(j), h("p", { class: "sub nm-usual", text: usualLine(j, byEvent) })), h("div", { class: "nm-jright" }, jumpFacts(j)));
+    return h("article", { class: "nm-jump" }, head, body, jumpHeadlines(j));
+  }
+
+  function jumpList(data) {
+    if (!data.jumps || !data.jumps.length) {
+      return h("p", { class: "empty", text: "Nothing in the last few days." });
+    }
+    const state = { link: "all" };
+    const counts = { strong: 0, possible: 0, weak: 0 };
+    for (const j of data.jumps) {
+      if (counts[j.link] !== undefined) counts[j.link]++;
+    }
+    const options = [
+      ["All (" + data.jumps.length + ")", "all"],
+      ["Strong (" + counts.strong + ")", "strong"],
+      ["Possible (" + counts.possible + ")", "possible"],
+      ["Weak (" + counts.weak + ")", "weak"]
+    ];
+    const buttons = options.map(([text, value]) => {
+      return h("button", {
+        type: "button",
+        "aria-pressed": String(state.link === value),
+        text: text,
+        onclick: (e) => {
+          state.link = value;
+          const btns = e.target.parentElement.children;
+          for (let i = 0; i < btns.length; i++) {
+            btns[i].setAttribute("aria-pressed", "false");
+          }
+          e.target.setAttribute("aria-pressed", "true");
+          draw();
+        }
+      });
+    });
+    const filters = h("div", { class: "nm-filters" }, h("div", { class: "seg", role: "group", "aria-label": "Strength of the link between headline and jump" }, ...buttons));
+    const note = h("p", { class: "sub", text: "Strong, possible and weak is a rule of thumb: strong = the model scored the headline 4 or 5, the stock rose 5% or more after it, and little of the jump came before it. Weak = a low score, bad news, or most of the jump already done before the headline. Hover a tag for the reasons." });
+    const list = h("div", { class: "nm-jlist" });
+    function draw() {
+      const shown = data.jumps.filter(j => state.link === "all" || j.link === state.link);
+      if (!shown.length) {
+        list.replaceChildren(h("p", { class: "empty", text: "No jumps in this group." }));
+      } else {
+        list.replaceChildren(...shown.map(j => jumpCard(j, data.byEvent || [])));
+      }
+    }
+    draw();
+    return h("div", {}, filters, note, list);
+  }
+
   function recordTable(groups, nameFn) {
     const list = groups.filter(g => g.n > 0);
     if (!list.length) return h("p", { class: "empty", text: "Nothing measured yet." });
@@ -527,7 +869,7 @@
     root.appendChild(h("div", { class: "kpis" }, ...tiles));
 
     root.appendChild(section("Caught while it was moving", "A headline the model scored 2 or more, then the price moved 5% or more away from where it was (10% for stocks under $1). Newest first; the 4-hour measurement is still running or waiting.", alertTable(data.live, "Move and price are at the moment the alert fired, measured from the last price before the headline.")));
-    root.appendChild(section("Jumped 10% or more, and a headline was found", fmt(data.counts.jumpsWithNews) + " of " + fmt(data.counts.jumpsAll) + " jumps seen in the last few days had a headline about the stock in the 36 hours before.", alertTable(data.jumps, "Move is against the previous day's close, at its highest alert of the day.")));
+    root.appendChild(section("Jumped 10% or more, and a headline was found", fmt(data.counts.jumpsWithNews) + " of " + fmt(data.counts.jumpsAll) + " stocks that jumped 10% or more over yesterday's close in the last few days had a headline about them in the 36 hours before. Each card shows the price day, what happened before and after the headline, and every headline found.", jumpList(data)));
     root.appendChild(explorer(data));
     const full = (title, sub, kid) => { const s = section(title, sub, kid); s.classList.add("full"); return s; };
     root.appendChild(h("div", { class: "grid" },
@@ -573,5 +915,5 @@
       });
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag };
 })();

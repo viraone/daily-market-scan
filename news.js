@@ -469,6 +469,15 @@
 #tab-news .nm-jtag { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; }
 #tab-news .nm-jbody { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 14px 22px; align-items: start; }
 #tab-news .nm-usual { margin: 8px 0 0; }
+#tab-news .nm-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#tab-news .nm-fact { min-width: 0; padding: 8px 10px; background: var(--wash); border-radius: 10px; }
+#tab-news .nm-fact .nm-fl { font-size: 11.5px; text-transform: none; letter-spacing: 0; }
+#tab-news .nm-fact .nm-fv { font-size: 17px; line-height: 1.3; }
+#tab-news .nm-fact .nm-fv .nm-step { display: block; font-size: 12.5px; font-weight: 500; }
+#tab-news .nm-fact .sub { margin: 2px 0 0; font-size: 11.5px; line-height: 1.35; }
+#tab-news .nm-jbody .nm-usual { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--s1); background: var(--wash); border-radius: 0 8px 8px 0; color: var(--ink2); }
+#tab-news .nm-next h4.nm-h { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--ink); }
+@media (max-width: 760px) { #tab-news .nm-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #tab-news .nm-svg .nm-band-pre, #tab-news .nm-svg .nm-band-post { fill: var(--wash); }
 #tab-news .nm-svg .nm-band-reg { fill: transparent; }
 #tab-news .nm-svg .nm-bandlbl { fill: var(--muted); font-size: 9.5px; }
@@ -492,7 +501,20 @@
 #tab-news .nm-playbtn { min-height: 30px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--ink2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 #tab-news .nm-playbtn:hover { background: var(--wash); }
 #tab-news .nm-playbtn:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
-#tab-news .nm-playline { min-height: 1.5em; margin-bottom: 4px; }
+#tab-news .nm-playline { margin-top: 6px; }
+#tab-news .nm-playline:empty { display: none; }
+#tab-news .nm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: var(--ink2); }
+#tab-news .nm-key { display: inline-flex; align-items: center; gap: 5px; }
+#tab-news .nm-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+#tab-news .nm-sw-line { width: 14px; height: 3px; border-radius: 2px; background: var(--s1); }
+#tab-news .nm-sw-ref { width: 14px; height: 0; border-radius: 0; border-top: 2px dashed var(--muted); }
+#tab-news .nm-sw-alert { background: var(--up); }
+#tab-news .nm-sw-head { background: var(--ink); }
+#tab-news .nm-sw-off { border-radius: 2px; background: var(--wash); border: 1px solid var(--border); }
+#tab-news .nm-how { margin-top: 4px; }
+#tab-news .nm-how summary { cursor: pointer; padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--s1); }
+#tab-news .nm-how p { margin: 2px 0 0; }
+@media (max-width: 760px) { #tab-news .nm-how summary { padding: 12px 0; } }
 #tab-news .nm-svg .nm-cover { fill: var(--surface); }
 #tab-news .nm-svg .nm-edge { stroke: var(--ink); stroke-width: 1.5; }
 @media (max-width: 760px) { #tab-news .nm-playbtn { min-height: 44px; } }
@@ -830,11 +852,11 @@
     ymin -= pad;
     ymax += pad;
     const W = 640;
-    const H = 270;
+    const H = 292;
     const l = 56;
     const r = 584;
-    const t = 24;
-    const b = 236;
+    const t = 44;
+    const b = 258;
     return {
       mode: outMode,
       t0,
@@ -906,8 +928,9 @@
       if (w > 70) {
         add("text", {
           class: "nm-lbl nm-bandlbl",
-          x: x + 4,
-          y: v.b - 22
+          x: x + w / 2,
+          y: 12,
+          "text-anchor": "middle"
         }, s.label);
       }
     }
@@ -962,7 +985,7 @@
       month: "short",
       day: "numeric"
     });
-    const dayStr = dayFmt.format(new Date(v.t0 * 1000)) + " · Seattle time (Pacific)";
+    const dayStr = dayFmt.format(new Date(v.t0 * 1000)) + " · Seattle time";
     add("text", {
       class: "nm-lbl",
       x: v.l,
@@ -981,7 +1004,7 @@
     add("text", {
       class: "nm-lbl nm-reflbl",
       x: v.r - 4,
-      y: refY + 11,
+      y: refY - 4,
       "text-anchor": "end"
     }, "Previous close " + money(j.ref));
 
@@ -1051,7 +1074,7 @@
         const x = v.x(o.ts);
         lane = (Math.abs(x - prevX) < 22) ? (lane + 1) % 3 : 0;
         prevX = x;
-        const dotY = v.t + 9 + lane * 18;
+        const dotY = 30 + lane * 17;
         const g = svgEl("g", {
           class: "nm-hmark" + (o.main ? " nm-hmain" : "")
         });
@@ -1059,7 +1082,7 @@
         const line = svgEl("line", {
           class: "nm-head",
           x1: x,
-          y1: v.t,
+          y1: dotY + 8,
           x2: x,
           y2: v.b
         });
@@ -1094,7 +1117,7 @@
       add("text", {
         class: "nm-lbl",
         x: v.l + 4,
-        y: v.t + 26
+        y: 34
       }, "◀ " + earlierCount + " earlier headline" + (earlierCount === 1 ? "" : "s"));
     }
 
@@ -1125,13 +1148,6 @@
         title.textContent = "Alert " + pct(step.move) + " at " + clock(step.at) + " (" + money(step.price) + ")";
         circle.appendChild(title);
         svg.appendChild(circle);
-
-        add("text", {
-          class: "nm-lbl nm-alertlbl",
-          x: x,
-          y: y + 17,
-          "text-anchor": "middle"
-        }, pct(step.move, 0));
       }
     }
   }
@@ -1153,7 +1169,7 @@
       let cross = null;
       const svg = svgEl("svg", {
         width: "100%",
-        viewBox: "0 0 640 270",
+        viewBox: "0 0 640 292",
         class: "nm-svg",
         role: "img",
         "aria-label": "Price of " + j.sym + " through the day, from 1 AM to 5 PM Pacific (Seattle time), with the headlines and alerts marked"
@@ -1346,16 +1362,28 @@
 
       if (!j.chart.final) { liveCharts.push({ j, svg, redraw: draw, dirty: false }); barsLast = 0; }
 
-      const caption = h("div", {
-        class: "sub nm-capt",
-        text: (j.capt || "Hover or touch the chart to read each 5-minute price. Shaded stretches are pre-market and after-hours trading, which is thinner and jumpier. The pale band behind the line is each 5-minute bar's low-to-high range. Numbered circles are headlines (the numbers match the list below; hover a circle for its title). Dots are alerts.") +
-          (j.chart.final ? "" : " The day is not over: the line keeps growing while this page is open. Its newest 15 minutes come from one exchange (IEX), and the last point is the latest trade.")
-      });
+      const legendItems = [];
+      legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-line", "aria-hidden": "true" }), "Price"));
+      legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-ref", "aria-hidden": "true" }), "Previous close"));
+      if ((j.steps || []).length) {
+        legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-alert", "aria-hidden": "true" }), "Alert"));
+      }
+      if ((j.others || []).length) {
+        legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-head", "aria-hidden": "true" }), "Headline"));
+      }
+      legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-off", "aria-hidden": "true" }), "Outside regular hours"));
+      const legend = h("div", { class: "nm-legend" }, ...legendItems);
+
+      const how = h("details", { class: "nm-how" },
+        h("summary", { text: "How to read this chart" }),
+        h("p", { class: "sub", text: (j.capt || "Hover or touch the chart to read each 5-minute price. Shaded stretches are pre-market and after-hours trading, which is thinner and jumpier. The pale band behind the line is each 5-minute bar's low-to-high range. Numbered circles are headlines (the numbers match the list below; hover a circle for its title). Dots are alerts.") +
+          (j.chart.final ? "" : " The day is not over: the line keeps growing while this page is open. Its newest 15 minutes come from one exchange (IEX), and the last point is the latest trade.") })
+      );
 
       const toolKids = [toolbar];
       if (playBtn) toolKids.push(playBtn);
       const tools = h("div", { class: "nm-tools" }, ...toolKids);
-      return h("div", { class: "nm-chart" }, tools, playLine, wrap, caption);
+      return h("div", { class: "nm-chart" }, tools, wrap, playLine, legend, how);
     } catch (e) {
       return noChart;
     }
@@ -1393,19 +1421,19 @@
     rows.push(factRow(
       "Before the headline",
       j.before === null ? "Not known" : h("span", { class: cls(j.before), text: pct(j.before) }),
-      j.before === null ? "No price from before the headline on the same day was found." : "Already up this much from the previous trading day's close when the headline came out (" + money(j.headPrice) + (j.headFrom === "close" ? ", the previous close" : ", last 5-minute price before it") + ")."
+      j.before === null ? "no price found before it" : (j.headFrom === "close" ? "price was still the previous close, " : "price when it came out: ") + money(j.headPrice)
     ));
 
     rows.push(factRow(
       "After the headline",
       j.since === null ? "Not known" : h("span", { class: cls(j.since), text: pct(j.since) }),
-      j.since === null ? null : "From " + money(j.headPrice) + " at the headline to " + money(j.price) + " at the alert."
+      j.since === null ? null : money(j.headPrice) + " → " + money(j.price) + " at the alert"
     ));
 
     rows.push(factRow(
       "Day's high",
-      j.dayHigh === null ? "No prices" : money(j.dayHigh) + " (" + pct(j.highMove) + ")",
-      j.dayHighAt ? "At " + clock(j.dayHighAt) + "." : null
+      j.dayHigh === null ? "No prices" : money(j.dayHigh),
+      j.dayHighAt ? pct(j.highMove) + " · " + clock(j.dayHighAt) : null
     ));
 
     rows.push(factRow(
@@ -1416,33 +1444,42 @@
 
     rows.push(factRow(
       "Last price",
-      j.dayLast === null ? "No prices" : money(j.dayLast) + " (" + pct(j.lastMove) + ")",
-      j.dayLastAt ? "At " + clock(j.dayLastAt) + "." : null
+      j.dayLast === null ? "No prices" : money(j.dayLast),
+      j.dayLastAt ? pct(j.lastMove) + " · " + clock(j.dayLastAt) : null
     ));
 
     let finishNote = null;
     if (j.kept !== null && j.finish !== "open" && j.finish !== "lost") {
-      finishNote = "Kept " + Math.round(j.kept * 100) + "% of the high's gain by the last price.";
+      finishNote = "kept " + Math.round(j.kept * 100) + "% of the gain";
     } else if (j.finish === "lost") {
-      finishNote = "The last price was at or below the previous close.";
+      finishNote = "at or below the previous close";
     }
     rows.push(factRow(
-      "How the day ended",
+      "Day ended",
       FINISH[j.finish] || "Not known",
       finishNote
     ));
 
     rows.push(factRow(
-      "Trades and shares at the alert",
-      j.trades === null || j.trades === undefined ? "Not saved" : j.trades.toLocaleString("en-US") + " trades, " + (j.shares === null || j.shares === undefined ? "–" : j.shares.toLocaleString("en-US")) + " shares",
-      j.trades === null || j.trades === undefined ? "Only alerts made after the newsfeed was updated to save them have these." : "Today's totals on IEX, one exchange; the whole market trades more."
+      "Trades at the alert",
+      j.trades === null || j.trades === undefined ? "Not saved" : j.trades.toLocaleString("en-US"),
+      j.trades === null || j.trades === undefined ? "older alert" : (j.shares === null || j.shares === undefined ? "–" : j.shares.toLocaleString("en-US")) + " shares, one exchange only"
     ));
 
-    rows.push(factRow(
-      "Alerts that day",
-      h("div", { class: "nm-steps" }, ...(j.steps || []).map(s => h("span", { class: "nm-step", text: pct(s.move) + " at " + clock(s.at) + " (" + money(s.price) + ")" }))),
-      null
-    ));
+    if (j.steps && j.steps.length === 1) {
+      const s = j.steps[0];
+      rows.push(factRow(
+        "Alerts",
+        pct(s.move),
+        clock(s.at) + " · " + money(s.price)
+      ));
+    } else {
+      rows.push(factRow(
+        "Alerts",
+        h("div", { class: "nm-steps" }, ...(j.steps || []).map(s => h("span", { class: "nm-step", text: pct(s.move) + " at " + clock(s.at) + " (" + money(s.price) + ")" }))),
+        null
+      ));
+    }
 
     return h("div", { class: "nm-facts" }, ...rows);
   }
@@ -1464,12 +1501,12 @@
     const prevWord = n.prevFrom === "close" ? "close" : n.prevFrom === "last" ? "last price" : "alert price";
     const trend = (n.lastMove >= 0.02 ? "Up again" : n.lastMove <= -0.02 ? "Falling back" : "About flat") + (n.final ? "" : " so far");
     return h("div", { class: "nm-facts" },
-      factRow("Open at 6:30 AM PT", n.open === null ? "Not open yet" : money(n.open) + " (" + pct(n.gap) + ")", n.open === null ? "Only pre-market prices so far." : "Compared with the " + prevWord + " the day before."),
-      factRow("High", money(n.high) + " (" + pct(n.highMove) + ")", "At " + clock(n.highAt) + "."),
-      factRow("Low", money(n.low) + " (" + pct(n.lowMove) + ")", null),
-      factRow("Last price", money(n.last) + " (" + pct(n.lastMove) + ")", "At " + clock(n.lastAt) + "."),
-      factRow("Since the alert", h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }), "From " + money(j.price) + " at the highest alert to the last price."),
-      factRow("Follow-through", trend, n.final ? "Measured against the " + prevWord + " the day before; within 2% either way counts as flat." : "The day is not over.")
+      factRow("Open", n.open === null ? "Not open yet" : money(n.open), n.open === null ? "only pre-market prices so far" : pct(n.gap) + " · 6:30 AM PT"),
+      factRow("High", money(n.high), pct(n.highMove) + " · " + clock(n.highAt)),
+      factRow("Low", money(n.low), pct(n.lowMove)),
+      factRow("Last price", money(n.last), pct(n.lastMove) + " · " + clock(n.lastAt)),
+      factRow("Since the alert", h("span", { class: cls(n.sinceAlert), text: pct(n.sinceAlert) }), "from " + money(j.price)),
+      factRow("Follow-through", trend, n.final ? "within 2% counts as flat" : "day not over")
     );
   }
 
@@ -1488,7 +1525,7 @@
       dayHighAt: n.highAt,
       capt: "Hover or touch the chart to read each 5-minute price. The dashed line is the price the day before ended at. Shaded stretches are pre-market and after-hours trading."
     };
-    const title = h("div", { class: "nm-fl", text: "The next trading day · " + dayLabel(n.day) + (n.final ? "" : " · today, still trading · the chart updates live") });
+    const title = h("h4", { class: "nm-h", text: "The next trading day · " + dayLabel(n.day) + (n.final ? "" : " · today, still trading · the chart updates live") });
     let summary = nextSummary(j);
     let facts = nextFacts(j);
     fake.onLive = n.final ? null : () => {
@@ -1595,7 +1632,7 @@
     if (!g || g.n < 5) {
       return "Not enough measured headlines of this kind yet to say what usually follows.";
     }
-    return eventName(j.event) + ": " + Math.round(g.rate * 100) + "% of " + g.n + " measured headlines of this kind were followed by a move of 5% or more in the next 4 trading hours (" + g.up + " up, " + g.down + " down).";
+    return eventName(j.event) + ": " + Math.round(g.rate * 100) + "% of " + g.n.toLocaleString("en-US") + " past headlines like this moved 5% or more within 4 trading hours (" + g.up.toLocaleString("en-US") + " up, " + g.down.toLocaleString("en-US") + " down).";
   }
 
   function linkTag(j) {
@@ -1609,8 +1646,8 @@
   function jumpCard(j, byEvent) {
     const head = h("header", { class: "nm-jhead" },
       h("div", { class: "nm-jstock" }, stockLink(j.sym), h("span", { class: "nm-jmove " + cls(j.move), text: pct(j.move) })),
-      h("div", { class: "sub", text: money(j.ref) + " previous close to " + money(j.price) + " at its highest alert · " + when(j.at) }),
-      h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " (This is a rule-of-thumb guess, not proof.)" })),
+      h("div", { class: "sub", text: "Previous close " + money(j.ref) + " → " + money(j.price) + " at its highest alert · " + when(j.at) }),
+      h("div", { class: "nm-jtag" }, linkTag(j), h("span", { class: "sub", text: (j.linkWhy || []).join(" ") + " A rule of thumb, not proof." })),
       liveLine(j)
     );
     let facts = jumpFacts(j);

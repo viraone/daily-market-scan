@@ -73,6 +73,87 @@
     return pieces;
   }
 
+  function sentenceGroups(pieces) {
+    if (!pieces || !pieces.length) return [];
+    let full = "";
+    const ranges = [];
+    for (const p of pieces) {
+      if (typeof p === "string") {
+        full += p;
+      } else {
+        ranges.push({ start: full.length, end: full.length + p.fact.length });
+        full += p.fact;
+      }
+    }
+    const boundaries = [];
+    const re = /[.!?]["\u201D\u2019)]?\s+/g;
+    let m;
+    while ((m = re.exec(full)) !== null) {
+      const e = m.index + m[0].length;
+      if (e >= full.length) continue;
+      const nextChar = full[e];
+      if (!/[A-Z0-9"\u201C\u2018(]/.test(nextChar)) continue;
+      const word = full.slice(0, m.index + 1).match(/\S+$/);
+      const w = word ? word[0] : "";
+      if (/^\(?(?:[A-Za-z]\.){2,}$/.test(w)) continue;
+      if (/^\(?[A-Z]\.$/.test(w)) continue;
+      const abbrevs = ["Inc.", "Co.", "Corp.", "Ltd.", "No.", "Mr.", "Mrs.", "Ms.", "Dr.", "St.", "Jr.", "Sr.", "vs.", "approx."];
+      if (abbrevs.includes(w)) continue;
+      let inside = false;
+      for (const r of ranges) {
+        if (e > r.start && e < r.end) {
+          inside = true;
+          break;
+        }
+      }
+      if (inside) continue;
+      boundaries.push(e);
+    }
+    const sentences = [];
+    let cur = [];
+    let curStart = 0;
+    let bi = 0;
+    for (const p of pieces) {
+      if (typeof p === "string") {
+        let s = p;
+        let sStart = curStart;
+        while (bi < boundaries.length && boundaries[bi] <= sStart + s.length) {
+          const cut = boundaries[bi] - sStart;
+          const left = s.slice(0, cut);
+          const right = s.slice(cut);
+          if (left.length > 0) cur.push(left);
+          sentences.push(cur);
+          cur = [];
+          s = right;
+          sStart = curStart + cut;
+          bi++;
+        }
+        if (s.length > 0) cur.push(s);
+        curStart += p.length;
+      } else {
+        cur.push(p);
+        curStart += p.fact.length;
+      }
+    }
+    if (cur.length > 0) sentences.push(cur);
+    const out = [];
+    for (const sent of sentences) {
+      const cleaned = [];
+      for (let i = 0; i < sent.length; i++) {
+        const p = sent[i];
+        if (typeof p === "string") {
+          let s = p;
+          if (i === sent.length - 1) s = s.replace(/\s+$/, "");
+          if (s.length > 0) cleaned.push(s);
+        } else {
+          cleaned.push(p);
+        }
+      }
+      if (cleaned.length > 0) out.push(cleaned);
+    }
+    return out;
+  }
+
   function levelText(x, level) {
     if (!x) return "";
     if (level === "kid") return x.kid || "";
@@ -117,7 +198,7 @@
     askReady(ctx.askUrl).then((ok) => {
       if (ok) box.hidden = false;
     });
-    box.appendChild(el("div", { class: "nm-fl", text: "Ask your own question" }));
+    box.appendChild(el("h4", { class: "nx-h", text: "Ask your own question" }));
     const input = el("input", {
       type: "text",
       class: "nx-q",
@@ -163,7 +244,7 @@
       el("p", {
         class: "sub",
         text:
-          "DeepSeek answers from facts it took from the notice. It can be wrong. Not advice. Do not type anything private.",
+          "DeepSeek answers from facts in the notice. It can be wrong. Do not type anything private.",
       })
     );
     return box;
@@ -219,23 +300,12 @@
     const items = sortNext(o && o.explain && o.explain.next, todayKey());
     if (!items.length) return null;
     const sec = el("div", { class: "nx-sec" });
-    sec.appendChild(el("div", { class: "nm-fl", text: "What happens next" }));
+    sec.appendChild(el("h4", { class: "nx-h", text: "What happens next" }));
     const ol = el("ol", { class: "nx-next" });
     for (const item of items) {
       const li = el("li", item.past ? { class: "nx-past" } : null);
-      li.appendChild(
-        el("span", {
-          class: "nx-dot",
-          "aria-hidden": "true",
-          text: item.past ? "\u2713" : "\u25CB",
-        })
-      );
-      li.appendChild(el("b", { text: item.when || item.date }));
-      li.appendChild(
-        document.createTextNode(
-          " \u2014 " + item.what + (item.past ? " (this date has passed)" : "")
-        )
-      );
+      li.appendChild(el("div", { class: "nx-when", text: item.when || item.date }));
+      li.appendChild(el("div", { class: "nx-what", text: item.what + (item.past ? " (this date has passed)" : "") }));
       ol.appendChild(li);
     }
     sec.appendChild(ol);
@@ -251,17 +321,17 @@
     if (!good.length && !risks.length) return null;
     const sec = el("div", { class: "nx-sec" });
     sec.appendChild(
-      el("div", {
-        class: "nm-fl",
-        text: "The good and the risks, as the notice tells it",
+      el("h4", {
+        class: "nx-h",
+        text: "Good and risks",
       })
     );
     const two = el("div", { class: "nx-two" });
-    const col1 = el("div");
+    const col1 = el("div", { class: "nx-card nx-card-good" });
     col1.appendChild(
       el("div", {
         class: "nx-colh nx-good",
-        text: "What the notice presents as good",
+        text: "Good, as the notice tells it",
       })
     );
     if (good.length) {
@@ -273,11 +343,11 @@
     } else {
       col1.appendChild(el("p", { class: "sub", text: "None named." }));
     }
-    const col2 = el("div");
+    const col2 = el("div", { class: "nx-card nx-card-risk" });
     col2.appendChild(
       el("div", {
         class: "nx-colh nx-risk",
-        text: "Risks and conditions the notice names",
+        text: "Risks the notice names",
       })
     );
     if (risks.length) {
@@ -392,24 +462,41 @@
     const span = rows.filter((r) => r.event === o.event && r.day).map((r) => r.day).sort();
     const sec = el("div", { class: "nx-sec" });
     sec.appendChild(
-      el("div", { class: "nm-fl", text: "What happened after news like this" })
+      el("h4", { class: "nx-h", text: "What happened after news like this" })
     );
     sec.appendChild(
       el("p", {
+        class: "sub",
         text:
-          s.n +
+          s.n.toLocaleString("en-US") +
           " earlier headlines of this kind (" +
           eventName(o.event) +
-          ") were measured, from " + span[0] + " to " + span[span.length - 1] + ". In the 4 trading hours after each one: " +
-          s.movedN +
-          " moved 5% or more at some point. At the end, " +
-          s.upN +
-          " were higher and " +
-          s.downN +
-          " were lower. The middle one ended " +
-          pct(s.median) +
-          ".",
+          "), " +
+          shortDay(span[0]) +
+          " to " +
+          shortDay(span[span.length - 1]) +
+          ". Each one measured over the next 4 trading hours.",
       })
+    );
+    sec.appendChild(
+      el("div", { class: "nx-stats" },
+        el("div", { class: "nx-stat" },
+          el("b", { text: Math.round(s.movedN / s.n * 100) + "%" }),
+          el("span", { text: "moved 5% or more" })
+        ),
+        el("div", { class: "nx-stat" },
+          el("b", { text: Math.round(s.upN / s.n * 100) + "%" }),
+          el("span", { text: "ended higher" })
+        ),
+        el("div", { class: "nx-stat" },
+          el("b", { text: Math.round(s.downN / s.n * 100) + "%" }),
+          el("span", { text: "ended lower" })
+        ),
+        el("div", { class: "nx-stat" },
+          el("b", { text: tone(s.median) === "flat" ? "0.0%" : pct(s.median) }),
+          el("span", { text: "middle result" })
+        )
+      )
     );
     const svgNS = "http://www.w3.org/2000/svg";
     if (s.n > 80) {
@@ -521,10 +608,10 @@
       }
       sec.appendChild(svg);
       let subText =
-        "Taller bar = more cases ended there. The end bars include anything beyond 18%.";
+        "Taller bar = more cases ended there.";
       if (flat > 0) {
         subText +=
-          " " + flat + " ended exactly where they started and are not drawn.";
+          " " + flat.toLocaleString("en-US") + " ended unchanged and are not drawn.";
       }
       sec.appendChild(el("p", { class: "sub", text: subText }));
     } else {
@@ -585,7 +672,7 @@
       sec.appendChild(
         el("p", {
           class: "sub",
-          text: "Each dot is one earlier case. Dots at the edges ended beyond 20%.",
+          text: "Each dot is one earlier case.",
         })
       );
     }
@@ -635,11 +722,16 @@
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
-    sec.appendChild(table);
+    sec.appendChild(
+      el("details", { class: "nx-more" },
+        el("summary", { text: "Show the " + s.cases.length + " latest cases" }),
+        table
+      )
+    );
     sec.appendChild(
       el("p", {
         class: "sub",
-        text: "Past cases only. They do not say what this stock will do.",
+        text: "Past cases only. Not a forecast.",
       })
     );
     return sec;
@@ -667,26 +759,61 @@
     if (document.getElementById("nx-style")) return;
     const style = document.createElement("style");
     style.id = "nx-style";
-    style.textContent = `#tab-news .nx-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    style.textContent = `#tab-news .nm-ex.nx { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; max-width: 720px; min-width: 0; font-size: 14px; line-height: 1.55; }
+#tab-news .nm-ex.nx[hidden] { display: none; }
+#tab-news .nm-ex.nx p { margin: 0 0 6px; }
+#tab-news .nm-ex.nx p.sub { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+#tab-news .nx-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+#tab-news .nx-sec { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--grid); min-width: 0; }
+#tab-news .nx-body > .nx-sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+#tab-news .nm-ex.nx h4.nx-h { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+#tab-news .nm-ex.nx ul.nx-points { margin: 0; padding-left: 18px; }
+#tab-news .nm-ex.nx ul.nx-points li { margin: 0 0 6px; }
+#tab-news .nm-ex.nx ul.nx-points li::marker { color: var(--muted); }
+#tab-news .nm-ex.nx ul.nx-big { font-size: 16px; }
+#tab-news .nx-src { margin: 8px 0 4px; padding: 8px 12px; background: var(--wash); border-left: 3px solid var(--s1); border-radius: 0 8px 8px 0; font-size: 12.5px; line-height: 1.5; }
+#tab-news .nx-src[hidden] { display: none; }
+#tab-news .nx-src blockquote { margin: 4px 0 0; font-style: italic; }
+#tab-news .nx-srch { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+#tab-news .nx-words { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+#tab-news .nx-words dt { font-weight: 700; }
+#tab-news .nx-words dd { margin: 0; color: var(--ink2); }
+#tab-news .nm-ex.nx ol.nx-next { list-style: none; margin: 0; padding: 0; }
+#tab-news .nx-next li { position: relative; padding: 0 0 12px 22px; }
+#tab-news .nx-next li::before { content: ""; position: absolute; left: 4px; top: 6px; width: 9px; height: 9px; box-sizing: border-box; border: 2px solid var(--s1); border-radius: 50%; }
+#tab-news .nx-next li::after { content: ""; position: absolute; left: 8px; top: 18px; bottom: 0; width: 1px; background: var(--grid); }
+#tab-news .nx-next li:last-child { padding-bottom: 0; }
+#tab-news .nx-next li:last-child::after { display: none; }
+#tab-news .nx-next li.nx-past { color: var(--muted); }
+#tab-news .nx-next li.nx-past::before { border-color: var(--muted); background: var(--muted); }
+#tab-news .nx-when { font-weight: 700; }
+#tab-news .nx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#tab-news .nx-card { min-width: 0; padding: 10px 12px; background: var(--wash); border-top: 3px solid var(--up); border-radius: 10px; }
+#tab-news .nx-card-risk { border-top-color: var(--down); }
+#tab-news .nx-colh { margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+#tab-news .nx-good { color: var(--up); }
+#tab-news .nx-risk { color: var(--down); }
+#tab-news .nm-ex.nx .nx-card ul { margin: 0; padding-left: 16px; }
+#tab-news .nm-ex.nx .nx-card li { margin: 0 0 5px; font-size: 13.5px; }
+#tab-news .nx-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 12px; }
+#tab-news .nx-stat { min-width: 0; padding: 8px 10px; background: var(--wash); border-radius: 10px; }
+#tab-news .nx-stat b { display: block; font-size: 20px; line-height: 1.25; }
+#tab-news .nx-stat span { display: block; font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+#tab-news .nx-more { margin-top: 10px; }
+#tab-news .nx-more summary { cursor: pointer; padding: 6px 0; font-size: 13px; font-weight: 600; color: var(--s1); }
+#tab-news .nm-ex.nx p.nx-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--grid); }
+@media (max-width: 760px) {
+  #tab-news .nm-ex.nx { padding: 12px; }
+  #tab-news .nx-two { grid-template-columns: 1fr; }
+  #tab-news .nx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #tab-news .nx-words { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  #tab-news .nx-words dd { margin-bottom: 8px; }
+  #tab-news .nx-more summary { padding: 12px 0; }
+}
 #tab-news .nx-listen { min-height: 32px; padding: 4px 12px; border: 1px solid var(--muted); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-#tab-news .nx-big { font-size: 15.5px; }
 #tab-news .nx-fact { font: inherit; color: inherit; background: none; border: 0; border-bottom: 2px dotted var(--s1); padding: 0; margin: 0; cursor: pointer; }
 #tab-news .nx-fact[aria-expanded="true"] { background: var(--surface); border-bottom-style: solid; }
 #tab-news .nx-fact:focus-visible, #tab-news .nx-listen:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
-#tab-news .nx-src { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--s1); background: var(--surface); border-radius: 0 8px 8px 0; }
-#tab-news .nx-src[hidden] { display: none; }
-#tab-news .nx-src blockquote { margin: 2px 0 6px; font-style: italic; line-height: 1.45; }
-#tab-news .nx-hint { margin-top: -6px; }
-#tab-news .nx-sec { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--grid); }
-#tab-news .nx-next { list-style: none; margin: 4px 0 6px; padding: 0; }
-#tab-news .nx-next li { padding: 3px 0; }
-#tab-news .nx-next li.nx-past { color: var(--muted); }
-#tab-news .nx-dot { display: inline-block; width: 1.4em; color: var(--s1); font-weight: 700; }
-#tab-news .nx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-#tab-news .nx-colh { font-weight: 600; margin: 4px 0 2px; }
-#tab-news .nx-good { color: var(--up); }
-#tab-news .nx-risk { color: var(--down); }
-#tab-news .nx-two ul { margin: 2px 0 6px; padding-left: 18px; }
 #tab-news .nx-dots { display: block; max-width: 460px; margin: 4px 0; }
 #tab-news .nx-dots .nx-axis { stroke: var(--muted); stroke-width: 1; }
 #tab-news .nx-dots .nx-tick { fill: var(--ink2); font-size: 10px; }
@@ -721,8 +848,6 @@
   #tab-news .nx-cases .n { grid-row: 3; text-align: left; padding: 0; font-weight: 600; }
   #tab-news .nx-cases .n::before { content: attr(data-label); display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 }
-@media (max-width: 760px) { #tab-news .nx-two { grid-template-columns: 1fr; } }
-#tab-news .nx-sec, #tab-news .nx { min-width: 0; }
 @media (max-width: 760px) { #tab-news .nx-listen, #tab-news .nx-levels button { min-height: 44px; } }
 #tab-news .nx-ask[hidden] { display: none; }
 #tab-news .nx-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
@@ -760,81 +885,121 @@
       body.textContent = "";
       const lvl = levelText(x, level) === "" ? "beginner" : level;
       if (lvl === "kid") {
-        body.appendChild(el("div", { class: "nm-fl", text: "In simple words" }));
-        body.appendChild(el("p", { class: "nx-big", text: x.kid }));
+        const sec = el("div", { class: "nx-sec" });
+        sec.appendChild(el("h4", { class: "nx-h", text: "In simple words" }));
+        const ul = el("ul", { class: "nx-points nx-big" });
+        for (const sent of sentenceGroups([x.kid])) {
+          const li = el("li");
+          for (const p of sent) {
+            if (typeof p === "string") {
+              li.appendChild(document.createTextNode(p));
+            } else {
+              li.appendChild(el("button", {
+                type: "button",
+                class: "nx-fact",
+                "aria-expanded": "false",
+                text: p.fact,
+              }));
+            }
+          }
+          ul.appendChild(li);
+        }
+        sec.appendChild(ul);
+        body.appendChild(sec);
       } else if (lvl === "expert") {
-        body.appendChild(el("div", { class: "nm-fl", text: "For experienced readers" }));
-        body.appendChild(el("p", { text: x.expert }));
+        const sec = el("div", { class: "nx-sec" });
+        sec.appendChild(el("h4", { class: "nx-h", text: "For experienced readers" }));
+        const ul = el("ul", { class: "nx-points" });
+        for (const sent of sentenceGroups([x.expert])) {
+          const li = el("li");
+          for (const p of sent) {
+            if (typeof p === "string") {
+              li.appendChild(document.createTextNode(p));
+            } else {
+              li.appendChild(el("button", {
+                type: "button",
+                class: "nx-fact",
+                "aria-expanded": "false",
+                text: p.fact,
+              }));
+            }
+          }
+          ul.appendChild(li);
+        }
+        sec.appendChild(ul);
+        body.appendChild(sec);
       } else {
-        body.appendChild(el("div", { class: "nm-fl", text: "What this kind of notice is" }));
-        body.appendChild(el("p", { text: x.what }));
-        body.appendChild(el("div", { class: "nm-fl", text: "What this one says" }));
+        const sec1 = el("div", { class: "nx-sec" });
+        sec1.appendChild(el("h4", { class: "nx-h", text: "What this one says" }));
         const pieces = splitFacts(x.says, x.sources);
         const factButtons = [];
         const srcBox = el("div", { class: "nx-src", hidden: true });
-        const pEl = el("p");
-        for (const piece of pieces) {
-          if (typeof piece === "string") {
-            pEl.appendChild(document.createTextNode(piece));
-          } else {
-            const btn = el("button", {
-              type: "button",
-              class: "nx-fact",
-              "aria-expanded": "false",
-              text: piece.fact,
-            });
-            btn.addEventListener("click", () => {
-              const isExpanded = btn.getAttribute("aria-expanded") === "true";
-              if (isExpanded) {
-                srcBox.hidden = true;
-                srcBox.textContent = "";
-                btn.setAttribute("aria-expanded", "false");
-              } else {
-                srcBox.textContent = "";
-                srcBox.appendChild(el("div", { class: "nm-fl", text: "From the notice" }));
-                srcBox.appendChild(el("blockquote", { text: piece.quote }));
-                srcBox.appendChild(
-                  el("p", {
-                    class: "sub",
-                    text:
-                      "A program checked that this sentence is in the notice, word for word.",
-                  })
-                );
-                srcBox.hidden = false;
-                for (const b of factButtons) {
-                  b.setAttribute("aria-expanded", "false");
+        const ul = el("ul", { class: "nx-points" });
+        for (const sent of sentenceGroups(pieces)) {
+          const li = el("li");
+          for (const piece of sent) {
+            if (typeof piece === "string") {
+              li.appendChild(document.createTextNode(piece));
+            } else {
+              const btn = el("button", {
+                type: "button",
+                class: "nx-fact",
+                "aria-expanded": "false",
+                text: piece.fact,
+              });
+              btn.addEventListener("click", () => {
+                const isExpanded = btn.getAttribute("aria-expanded") === "true";
+                if (isExpanded) {
+                  srcBox.hidden = true;
+                  srcBox.textContent = "";
+                  btn.setAttribute("aria-expanded", "false");
+                } else {
+                  srcBox.textContent = "";
+                  srcBox.appendChild(el("div", { class: "nx-srch", text: "From the notice, checked word for word" }));
+                  srcBox.appendChild(el("blockquote", { text: piece.quote }));
+                  const parentLi = btn.closest("li");
+                  if (parentLi) parentLi.appendChild(srcBox);
+                  srcBox.hidden = false;
+                  for (const b of factButtons) {
+                    b.setAttribute("aria-expanded", "false");
+                  }
+                  btn.setAttribute("aria-expanded", "true");
                 }
-                btn.setAttribute("aria-expanded", "true");
-              }
-            });
-            factButtons.push(btn);
-            pEl.appendChild(btn);
+              });
+              factButtons.push(btn);
+              li.appendChild(btn);
+            }
           }
+          ul.appendChild(li);
         }
-        body.appendChild(pEl);
+        sec1.appendChild(ul);
         if (factButtons.length > 0) {
-          body.appendChild(
+          sec1.appendChild(
             el("p", {
               class: "sub nx-hint",
-              text:
-                "Tap an underlined number or name to see the sentence it comes from in the notice.",
+              text: "Tap an underlined fact to check it in the notice.",
             })
           );
         }
-        body.appendChild(srcBox);
-        body.appendChild(
-          el("div", { class: "nm-fl", text: "Why it can matter for the share price" })
-        );
-        body.appendChild(el("p", { text: x.why }));
+        body.appendChild(sec1);
+        const sec2 = el("div", { class: "nx-sec" });
+        sec2.appendChild(el("h4", { class: "nx-h", text: "Why it can matter for the share price" }));
+        sec2.appendChild(el("p", { text: x.why }));
+        body.appendChild(sec2);
+        const sec3 = el("div", { class: "nx-sec" });
+        sec3.appendChild(el("h4", { class: "nx-h", text: "What this kind of notice is" }));
+        sec3.appendChild(el("p", { text: x.what }));
+        body.appendChild(sec3);
         if (x.terms && x.terms.length) {
-          body.appendChild(el("div", { class: "nm-fl", text: "Words to know" }));
-          const ul = el("ul");
+          const sec4 = el("div", { class: "nx-sec" });
+          sec4.appendChild(el("h4", { class: "nx-h", text: "Words to know" }));
+          const dl = el("dl", { class: "nx-words" });
           for (const t of x.terms) {
-            ul.appendChild(
-              el("li", null, el("b", { text: t.term }), " \u2014 " + t.meaning)
-            );
+            dl.appendChild(el("dt", null, t.term));
+            dl.appendChild(el("dd", null, t.meaning));
           }
-          body.appendChild(ul);
+          sec4.appendChild(dl);
+          body.appendChild(sec4);
         }
       }
     }
@@ -931,17 +1096,17 @@
     const src = x.src;
     if (src === "full" || src === "filing") {
       footnote.textContent =
-        "Written by an AI model (DeepSeek) after reading the whole notice, including its attachments. It can still be wrong. An explanation, not advice. Open the headline link above for the full notice.";
+        "Written by AI (DeepSeek) from the whole notice and its attachments. It can be wrong. An explanation, not advice.";
     } else {
       footnote.textContent =
-        "Written by an AI model (DeepSeek) from the headline alone, because the full notice could not be read. It can be wrong. An explanation, not advice.";
+        "Written by AI (DeepSeek) from the headline alone, because the full notice could not be read. It can be wrong. An explanation, not advice.";
     }
     root.appendChild(footnote);
 
     return root;
   }
 
-  const api = { panel, splitFacts, levelText, EXTRA, todayKey, sortNext, similarCases, xOf, askError, bins, shortDay, tone };
+  const api = { panel, splitFacts, sentenceGroups, levelText, EXTRA, todayKey, sortNext, similarCases, xOf, askError, bins, shortDay, tone };
   if (typeof window !== "undefined") window.NewsExplain = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

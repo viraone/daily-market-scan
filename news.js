@@ -1395,7 +1395,7 @@
         const first = v.bars[0][0];
         const last = v.bars[v.bars.length - 1][0] + 300;
         const p = Math.min(1, (now - play.start) / DUR);
-        const tm = first + (last - first) * p;
+        const tm = v.mode === "week" ? v.tAt(v.x(first) + (v.x(last) - v.x(first)) * p) : first + (last - first) * p;   // week view: move evenly across the chart, not through the nights
         const x = Math.max(v.l, Math.min(v.r, v.x(tm)));
         play.cover.setAttribute("x", x);
         play.cover.setAttribute("y", 0);
@@ -1415,7 +1415,7 @@
         for (const b of v.bars) {
           if (b[0] <= tm) bar = b;
         }
-        let text = clock(Math.min(tm, last)) + " \u00b7 " + money(bar[4]) + " (" + pct((bar[4] - j.ref) / j.ref) + ")";
+        let text = (v.mode === "week" ? when(Math.min(tm, last)) : clock(Math.min(tm, last))) + " \u00b7 " + money(bar[4]) + " (" + pct((bar[4] - j.ref) / j.ref) + ")";
         let lastHead = null;
         for (let i = 0; i < (j.others || []).length; i++) {
           const o = j.others[i];

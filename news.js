@@ -500,6 +500,9 @@
 @media (max-width: 760px) { #tab-news .nm-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #tab-news .nm-svg .nm-band-pre, #tab-news .nm-svg .nm-band-post { fill: var(--wash); }
 #tab-news .nm-svg .nm-band-reg { fill: transparent; }
+#tab-news .nm-svg .nm-daysep { stroke: var(--muted); stroke-width: 1; opacity: .55; }
+#tab-news .nm-svg .nm-dayon { fill: var(--ink); font-weight: 700; }
+#tab-news .nm-svg .nm-noday { fill: var(--muted); font-size: 10.5px; }
 #tab-news .nm-svg .nm-bandlbl { fill: var(--muted); font-size: 9.5px; }
 #tab-news .nm-svg .nm-grid { stroke: var(--grid); stroke-width: 1; }
 #tab-news .nm-svg .nm-area { fill: var(--s1); fill-opacity: .16; stroke: none; }
@@ -840,8 +843,80 @@
     return out;
   }
 
+  function weekBars(j) {
+    if (!j || !j.week || !j.week.pts) return [];
+    const fine = [];
+    if (j.chart && j.chart.pts) fine.push({ from: etTime(j.day, 4, 0), to: etTime(j.day, 20, 0), pts: j.chart.pts });
+    if (j.next && j.next.day && j.next.chart && j.next.chart.pts) fine.push({ from: etTime(j.next.day, 4, 0), to: etTime(j.next.day, 20, 0), pts: j.next.chart.pts });
+    let out = j.week.pts.filter(p => !fine.some(f => f.pts.length && p[0] >= f.from && p[0] < f.to));
+    for (const f of fine) out = out.concat(f.pts.filter(p => p[0] >= f.from && p[0] < f.to));
+    out.sort((a, b) => a[0] - b[0]);
+    return out;
+  }
+
+  function weekView(j) {
+    if (!j || !j.week || !j.week.days || j.week.days.length !== 5 || typeof j.ref !== "number") return null;
+    const slots = j.week.days.map(d => ({ day: d, from: etTime(d, 4, 0), to: etTime(d, 20, 0) }));
+    const bars = weekBars(j).filter(p => slots.some(s => p[0] >= s.from && p[0] < s.to));
+    if (bars.length < 2) return null;
+    let ymin = Math.min(j.ref, ...bars.map(b => b[3]));
+    let ymax = Math.max(j.ref, ...bars.map(b => b[2]));
+    const pad = (ymax - ymin) * 0.06 || ymax * 0.01;
+    ymin -= pad;
+    ymax += pad;
+    const W = 640;
+    const H = 292;
+    const l = 56;
+    const r = 584;
+    const t = 44;
+    const b = 258;
+    const sw = (r - l) / 5;
+    function slotOf(ts) {
+      for (let i = 0; i < 5; i++) {
+        if (ts < slots[i].to) return i;
+      }
+      return 4;
+    }
+    const x = ts => {
+      const i = slotOf(ts);
+      const s = slots[i];
+      const f = Math.max(0, Math.min(1, (ts - s.from) / (s.to - s.from)));
+      return l + (i + f) * sw;
+    };
+    const tAt = sx => {
+      const u = Math.max(0, Math.min(4.999999, (sx - l) / sw));
+      const i = Math.floor(u);
+      return slots[i].from + (u - i) * (slots[i].to - slots[i].from);
+    };
+    const y = v => b - (v - ymin) / (ymax - ymin) * (b - t);
+    return {
+      mode: "week",
+      t0: slots[0].from,
+      t1: slots[4].to,
+      bars,
+      ymin,
+      ymax,
+      W,
+      H,
+      l,
+      r,
+      t,
+      b,
+      headlineIn: true,
+      dayStart: slots[0].from,
+      dayEnd: slots[4].to,
+      slots,
+      slotOf,
+      sw,
+      x,
+      y,
+      tAt
+    };
+  }
+
   function chartView(j, mode) {
     if (!j || !j.chart || !j.chart.pts) return null;
+    if (mode === "week") { const w = weekView(j); if (w) return w; mode = "day"; }
     const dayStart = etTime(j.day, 4, 0);
     const dayEnd = etTime(j.day, 20, 0);
     const pts = j.chart.pts.filter(p => p[0] >= dayStart && p[0] < dayEnd);
@@ -894,7 +969,8 @@
       dayStart,
       dayEnd,
       x: ts => l + (ts - t0) / (t1 - t0) * (r - l),
-      y: v => b - (v - ymin) / (ymax - ymin) * (b - t)
+      y: v => b - (v - ymin) / (ymax - ymin) * (b - t),
+      tAt: sx => t0 + (sx - l) / (r - l) * (t1 - t0)
     };
   }
 
@@ -910,6 +986,8 @@
       return el;
     }
 
+    const week = v.mode === "week";
+
     const clockFmt = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
       hour: "numeric",
@@ -922,36 +1000,82 @@
     }
 
     // 1. Session bands
-    const sessions = [
-      { from: etTime(j.day, 4, 0), to: etTime(j.day, 9, 30), cls: "nm-band nm-band-pre", label: "Pre-market" },
-      { from: etTime(j.day, 9, 30), to: etTime(j.day, 16, 0), cls: "nm-band nm-band-reg", label: "Regular hours" },
-      { from: etTime(j.day, 16, 0), to: etTime(j.day, 20, 0), cls: "nm-band nm-band-post", label: "After hours" }
-    ];
+    if (!week) {
+      const sessions = [
+        { from: etTime(j.day, 4, 0), to: etTime(j.day, 9, 30), cls: "nm-band nm-band-pre", label: "Pre-market" },
+        { from: etTime(j.day, 9, 30), to: etTime(j.day, 16, 0), cls: "nm-band nm-band-reg", label: "Regular hours" },
+        { from: etTime(j.day, 16, 0), to: etTime(j.day, 20, 0), cls: "nm-band nm-band-post", label: "After hours" }
+      ];
 
-    for (const s of sessions) {
-      const from = Math.max(s.from, v.t0);
-      const to = Math.min(s.to, v.t1);
-      if (from >= to) continue;
-      
-      const x = v.x(from);
-      const w = v.x(to) - x;
-      if (w <= 0) continue;
+      for (const s of sessions) {
+        const from = Math.max(s.from, v.t0);
+        const to = Math.min(s.to, v.t1);
+        if (from >= to) continue;
 
-      add("rect", {
-        class: s.cls,
-        x: x,
-        y: v.t,
-        width: w,
-        height: v.b - v.t
-      });
+        const x = v.x(from);
+        const w = v.x(to) - x;
+        if (w <= 0) continue;
 
-      if (w > 70) {
-        add("text", {
-          class: "nm-lbl nm-bandlbl",
-          x: x + w / 2,
-          y: 12,
-          "text-anchor": "middle"
-        }, s.label);
+        add("rect", {
+          class: s.cls,
+          x: x,
+          y: v.t,
+          width: w,
+          height: v.b - v.t
+        });
+
+        if (w > 70) {
+          add("text", {
+            class: "nm-lbl nm-bandlbl",
+            x: x + w / 2,
+            y: 12,
+            "text-anchor": "middle"
+          }, s.label);
+        }
+      }
+    } else {
+      for (let i = 0; i < v.slots.length; i++) {
+        const s = v.slots[i];
+        const x = v.l + i * v.sw;
+        const preW = v.x(etTime(s.day, 9, 30)) - x;
+        if (preW > 0) {
+          add("rect", {
+            class: "nm-band nm-band-pre",
+            x: x,
+            y: v.t,
+            width: preW,
+            height: v.b - v.t
+          });
+        }
+        const x2 = v.x(etTime(s.day, 16, 0));
+        const postW = v.l + (i + 1) * v.sw - x2;
+        if (postW > 0) {
+          add("rect", {
+            class: "nm-band nm-band-post",
+            x: x2,
+            y: v.t,
+            width: postW,
+            height: v.b - v.t
+          });
+        }
+        if (i > 0) {
+          add("line", {
+            class: "nm-grid nm-daysep",
+            x1: v.l + i * v.sw,
+            y1: v.t,
+            x2: v.l + i * v.sw,
+            y2: v.b
+          });
+        }
+        const hasBars = v.bars.some(p => p[0] >= s.from && p[0] < s.to);
+        if (!hasBars && Date.now() / 1000 > s.to) {
+          add("text", {
+            class: "nm-lbl nm-noday",
+            x: v.l + (i + 0.5) * v.sw,
+            y: (v.t + v.b) / 2,
+            "text-anchor": "middle"
+          }, "No trading");
+        }
       }
     }
 
@@ -981,31 +1105,45 @@
     }
 
     // 3. Time axis
-    const timeTicksList = timeTicks(v.t0, v.t1);
-    for (const ts of timeTicksList) {
-      const x = v.x(ts);
-      add("line", {
-        class: "nm-grid nm-vgrid",
-        x1: x,
-        y1: v.t,
-        x2: x,
-        y2: v.b
-      });
-      add("text", {
-        class: "nm-lbl",
-        x: x,
-        y: v.b + 14,
-        "text-anchor": "middle"
-      }, formatClock(ts));
-    }
-
     const dayFmt = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
       weekday: "short",
       month: "short",
       day: "numeric"
     });
-    const dayStr = dayFmt.format(new Date(v.t0 * 1000)) + " · Seattle time";
+    if (!week) {
+      const timeTicksList = timeTicks(v.t0, v.t1);
+      for (const ts of timeTicksList) {
+        const x = v.x(ts);
+        add("line", {
+          class: "nm-grid nm-vgrid",
+          x1: x,
+          y1: v.t,
+          x2: x,
+          y2: v.b
+        });
+        add("text", {
+          class: "nm-lbl",
+          x: x,
+          y: v.b + 14,
+          "text-anchor": "middle"
+        }, formatClock(ts));
+      }
+    } else {
+      for (let i = 0; i < v.slots.length; i++) {
+        const s = v.slots[i];
+        add("text", {
+          class: "nm-lbl" + (s.day === j.day ? " nm-dayon" : ""),
+          x: v.l + (i + 0.5) * v.sw,
+          y: v.b + 14,
+          "text-anchor": "middle"
+        }, dayFmt.format(new Date(s.from * 1000)));
+      }
+    }
+
+    const dayStr = week
+      ? "Each day runs 1 AM to 5 PM \u00b7 Seattle time"
+      : dayFmt.format(new Date(v.t0 * 1000)) + " · Seattle time";
     add("text", {
       class: "nm-lbl",
       x: v.l,
@@ -1026,16 +1164,17 @@
       x: v.r - 4,
       y: refY - 4,
       "text-anchor": "end"
-    }, "Previous close " + money(j.ref));
+    }, (week ? "Close before the jump " : "Previous close ") + money(j.ref));
 
     // 5. Range band
-    if (v.bars.length > 0) {
-      const highPoints = v.bars.map(b => {
+    function drawBars(bars) {
+      if (!bars.length) return;
+      const highPoints = bars.map(b => {
         const cx = v.x(b[0] + 150);
         const cy = v.y(b[2]);
         return cx.toFixed(1) + "," + cy.toFixed(1);
       });
-      const lowPoints = v.bars.slice().reverse().map(b => {
+      const lowPoints = bars.slice().reverse().map(b => {
         const cx = v.x(b[0] + 150);
         const cy = v.y(b[3]);
         return cx.toFixed(1) + "," + cy.toFixed(1);
@@ -1047,7 +1186,7 @@
       });
 
       // 6. Close line
-      const closePoints = v.bars.map(b => {
+      const closePoints = bars.map(b => {
         const cx = v.x(b[0] + 150);
         const cy = v.y(b[4]);
         return cx.toFixed(1) + "," + cy.toFixed(1);
@@ -1057,6 +1196,14 @@
         fill: "none",
         points: closePoints.join(" ")
       });
+    }
+
+    if (week) {
+      for (const s of v.slots) {
+        drawBars(v.bars.filter(p => p[0] >= s.from && p[0] < s.to));
+      }
+    } else {
+      drawBars(v.bars);
     }
 
     // 7. Day high
@@ -1203,6 +1350,10 @@
       if (chartView(j, "headline") && chartView(j, "headline").mode === "headline") {
         btnDefs.push(["Around the headline", "headline"]);
       }
+      const wk = chartView(j, "week");
+      if (wk && wk.mode === "week") {
+        btnDefs.push(["Mon \u2013 Fri", "week"]);
+      }
       const btnPairs = [];
       const buttons = btnDefs.map(([label, mode]) => {
         const btn = h("button", {
@@ -1332,10 +1483,15 @@
           hideTip();
           return;
         }
-        const tm = v.t0 + (sx - v.l) / (v.r - v.l) * (v.t1 - v.t0);
+        const tm = v.tAt(sx);
         let bar = v.bars[0];
         for (const b of v.bars) {
           if (b[0] <= tm) bar = b;
+        }
+        const week = v.mode === "week";
+        if (week && (bar[0] > tm || v.slotOf(bar[0]) !== v.slotOf(tm))) {   // an empty day, or a day that has not happened yet
+          hideTip();
+          return;
         }
         const cx = v.x(bar[0] + 150);
         const close = bar[4];
@@ -1346,19 +1502,21 @@
         dot.setAttribute("cx", cx);
         dot.setAttribute("cy", v.y(close));
         cross.style.display = "";
-        const session = bar[0] < etTime(j.day, 9, 30) ? "Pre-market" : bar[0] < etTime(j.day, 16, 0) ? "Regular hours" : "After hours";
+        const sDay = week ? v.slots[v.slotOf(bar[0])].day : j.day;
+        const session = bar[0] < etTime(sDay, 9, 30) ? "Pre-market" : bar[0] < etTime(sDay, 16, 0) ? "Regular hours" : "After hours";
+        const barLen = week && !(bar[0] >= etTime(j.day, 4, 0) && bar[0] < etTime(j.day, 20, 0)) ? 900 : 300;
         const rows = [];
         rows.push(h("div", { class: "nm-tipt" }, h("b", { text: when(bar[0]) }), " · " + session));
-        rows.push(h("div", {}, "Close " + money(close) + " ", h("span", { class: cls(close - j.ref), text: "(" + pct((close - j.ref) / j.ref) + " vs previous close)" })));
+        rows.push(h("div", {}, "Close " + money(close) + " ", h("span", { class: cls(close - j.ref), text: "(" + pct((close - j.ref) / j.ref) + (week ? " vs the close before the jump)" : " vs previous close)") })));
         rows.push(h("div", { class: "sub", text: "Open " + money(bar[1]) + " · High " + money(bar[2]) + " · Low " + money(bar[3]) }));
         for (let i = 0; i < (j.others || []).length; i++) {
           const o = j.others[i];
-          if (Math.abs(o.ts - (bar[0] + 150)) <= 300) {
+          if (Math.abs(o.ts - (bar[0] + barLen / 2)) <= barLen) {
             rows.push(h("div", { class: "nm-tiph", text: "Headline " + (i + 1) + ": " + o.title }));
           }
         }
         for (const step of (j.steps || [])) {
-          if (step.at >= bar[0] && step.at < bar[0] + 300) {
+          if (step.at >= bar[0] && step.at < bar[0] + barLen) {
             rows.push(h("div", { class: "nm-tipa", text: "Alert " + pct(step.move) + " at " + clock(step.at) + " (" + money(step.price) + ")" }));
           }
         }
@@ -1397,7 +1555,8 @@
       const how = h("details", { class: "nm-how" },
         h("summary", { text: "How to read this chart" }),
         h("p", { class: "sub", text: (j.capt || "Hover or touch the chart to read each 5-minute price. Shaded stretches are pre-market and after-hours trading, which is thinner and jumpier. The pale band behind the line is each 5-minute bar's low-to-high range. Numbered circles are headlines (the numbers match the list below; hover a circle for its title). Dots are alerts.") +
-          (j.chart.final ? "" : " The day is not over: the line keeps growing while this page is open. Its newest 15 minutes come from one exchange (IEX), and the last point is the latest trade.") })
+          (j.chart.final ? "" : " The day is not over: the line keeps growing while this page is open. Its newest 15 minutes come from one exchange (IEX), and the last point is the latest trade.") +
+          (wk && wk.mode === "week" ? " Mon \u2013 Fri shows the whole week side by side: each day runs 1 AM to 5 PM Seattle time, nights are left out, and days other than the alert day are in 15-minute steps." : "") })
       );
 
       const toolKids = [toolbar];
@@ -1976,5 +2135,5 @@
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, weekBars, weekView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton };
 })();

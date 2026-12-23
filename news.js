@@ -543,6 +543,7 @@
 #tab-news .nm-svg .nm-vol { fill: var(--muted); }
 #tab-news .nm-svg .nm-mline { fill: none; stroke: var(--ink2); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
 #tab-news .nm-tools .seg.nm-zoom { flex-wrap: wrap; }
+@media (max-width: 760px) { #tab-news .nm-tools .seg.nm-zoom button { min-height: 44px; flex: 1 0 auto; } #tab-news .nm-tools .seg.nm-zoom { display: flex; width: 100%; } }
 #tab-news .nm-svg .nm-zero0 { stroke: var(--muted); stroke-width: 1; }
 #tab-news .nm-svg .nm-vsme { font-weight: 700; fill: var(--ink); }
 #tab-news .nm-tools .nm-playbtn[hidden] { display: none; }

@@ -514,7 +514,7 @@
 #tab-news .nm-how { margin-top: 4px; }
 #tab-news .nm-how summary { cursor: pointer; padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--s1); }
 #tab-news .nm-how p { margin: 2px 0 0; }
-@media (max-width: 760px) { #tab-news .nm-how summary { padding: 12px 0; } }
+@media (max-width: 760px) { #tab-news .nm-how summary { padding: 14px 0; } }
 #tab-news .nm-svg .nm-cover { fill: var(--surface); }
 #tab-news .nm-svg .nm-edge { stroke: var(--ink); stroke-width: 1.5; }
 @media (max-width: 760px) { #tab-news .nm-playbtn { min-height: 44px; } }

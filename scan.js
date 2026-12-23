@@ -706,7 +706,7 @@
   /* ---- Price cards at the top of the scan page, side by side: one per stock in QUOTES. Each reads its own file (see tools/flkr_quote.py, tools/publish_flkr.py).
      To add a stock: add it to SYMBOLS in tools/flkr_quote.py and QUOTES in tools/publish_flkr.py, then add a line here. korea: the fund follows the Seoul market. ---- */
   const QUOTE_BASE = PUBLIC ? "https://raw.githubusercontent.com/viraone/daily-market-scan/quotes/" : "";
-  const QUOTES = [{ sym: "SOFI", file: "sofi.json" }, { sym: "AMTM", file: "amtm.json" }, { sym: "SEMI", file: "semi.json" }, { sym: "SCHG", file: "schg.json" }].map(q => Object.assign(q, { el: null, data: null, failed: false, range: "d1" }));
+  const QUOTES = [{ sym: "SOFI", file: "sofi.json" }, { sym: "AMTM", file: "amtm.json" }, { sym: "SEMI", file: "semi.json" }, { sym: "SCHG", file: "schg.json", split: true }].map(q => Object.assign(q, { el: null, data: null, failed: false, range: "d1" }));
   const FK = { timer: null, hooked: false, gid: 0, row: null, busy: false, lastPoll: 0, down: false };
   const flkrN = v => (typeof v === "number" && isFinite(v) ? v : null);
   const FLKR_CSS = `
@@ -1038,6 +1038,9 @@
     const maxScroll = Math.max(0, svgW - viewW);
     const col = "var(" + (P[n - 1][1] >= (cur.ref != null ? cur.ref : P[0][1]) ? "--up" : "--down") + ")";
     const gid = "fkg" + (++FK.gid);
+    const splitRef = q.split && cur.ref != null ? cur.ref : null;   // null = one colour, as before
+    const paint = splitRef != null ? "url(#" + gid + "s)" : col;   // for strokes
+    const tone = v => splitRef == null ? col : "var(" + (v >= splitRef ? "--up" : "--down") + ")";
     const f1 = v => v.toFixed(1);
     const X = t => 6 + (t - t0) / span * (svgW - 12);
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -1211,14 +1214,15 @@
       const lineParts = [], areaPaths = [], gapPaths = [];
       let segPts = [], segFlag = null, runStart = null, runEnd = null;
       const flushLine = () => {
-        if (segPts.length >= 2) lineParts.push(`<polyline points="${segPts.join(" ")}" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" style="stroke:${col}"${segFlag === 1 ? ' opacity=".55"' : ""}/>`);
+        if (segPts.length >= 2) lineParts.push(`<polyline points="${segPts.join(" ")}" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" style="stroke:${paint}"${segFlag === 1 ? ' opacity=".55"' : ""}/>`);
         segPts = []; segFlag = null;
       };
       const flushArea = () => {
         if (runStart != null && runEnd != null && runEnd > runStart) {
-          let d = "M" + f1(X(P[runStart][0])) + "," + PBOT;
+          const base = splitRef != null ? f1(Y(splitRef)) : PBOT;
+          let d = "M" + f1(X(P[runStart][0])) + "," + base;
           for (let j = runStart; j <= runEnd; j++) d += " L" + f1(X(P[j][0])) + "," + f1(Y(P[j][1]));
-          d += " L" + f1(X(P[runEnd][0])) + "," + PBOT + " Z";
+          d += " L" + f1(X(P[runEnd][0])) + "," + base + " Z";
           areaPaths.push(d);
         }
         runStart = runEnd = null;
@@ -1231,7 +1235,7 @@
           const prev = P[j - 1], p = P[j], dt = p[0] - prev[0];
           if (dt > drawGap) {
             flushLine(); flushArea();
-            gapPaths.push(`<path d="M${f1(X(prev[0]))},${f1(Y(prev[1]))} H${f1(X(p[0]))} V${f1(Y(p[1]))}" fill="none" stroke="${col}" opacity=".35" stroke-width="1.5" stroke-dasharray="3 3"/>`);
+            gapPaths.push(`<path d="M${f1(X(prev[0]))},${f1(Y(prev[1]))} H${f1(X(p[0]))} V${f1(Y(p[1]))}" fill="none" stroke="${paint}" opacity=".35" stroke-width="1.5" stroke-dasharray="3 3"/>`);
             runStart = runEnd = j;
             segFlag = p[2];
             segPts = [f1(X(p[0])) + "," + f1(Y(p[1]))];
@@ -1246,7 +1250,7 @@
       }
       if (t1 - lastT > drawGap && t1 > lastT) {
         const y = Y(P[n - 1][1]);
-        gapPaths.push(`<path d="M${f1(X(lastT))},${f1(y)} H${f1(X(t1))}" fill="none" stroke="${col}" opacity=".35" stroke-width="1.5" stroke-dasharray="3 3"/>`);
+        gapPaths.push(`<path d="M${f1(X(lastT))},${f1(y)} H${f1(X(t1))}" fill="none" stroke="${paint}" opacity=".35" stroke-width="1.5" stroke-dasharray="3 3"/>`);
       }
       const areaSvg = areaPaths.length ? `<path d="${areaPaths.join(" ")}" fill="url(#${gid})"/>` : "";
 
@@ -1268,7 +1272,17 @@
       const ex = f1(X(lastT)), ey = f1(Y(P[n - 1][1]));
       const endDot = `<circle class="fk-halo" cx="${ex}" cy="${ey}" r="4" style="fill:${col}"/><circle cx="${ex}" cy="${ey}" r="4" stroke="var(--surface)" stroke-width="1.5" style="fill:${col}"/>`;
       const hoverEls = `<line class="fk-cur" y1="${TOP}" y2="${VBOT}" stroke="currentColor" opacity=".35" style="display:none"/><circle class="fk-hdot" r="4.5" stroke="var(--surface)" stroke-width="2" style="fill:${col};display:none"/>`;
-      svg.innerHTML = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.26"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>` +
+      let defs;
+      if (splitRef == null) {
+        defs = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${col};stop-opacity:.26"/><stop offset="1" style="stop-color:${col};stop-opacity:0"/></linearGradient></defs>`;
+      } else {
+        const off = clamp((Y(splitRef) - TOP) / (PBOT - TOP), 0, 1);
+        defs = `<defs>` +
+          `<linearGradient id="${gid}s" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${TOP}" y2="${PBOT}"><stop offset="0" style="stop-color:var(--up);stop-opacity:1"/><stop offset="${off}" style="stop-color:var(--up);stop-opacity:1"/><stop offset="${off}" style="stop-color:var(--down);stop-opacity:1"/><stop offset="1" style="stop-color:var(--down);stop-opacity:1"/></linearGradient>` +
+          `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${TOP}" y2="${PBOT}"><stop offset="0" style="stop-color:var(--up);stop-opacity:.28"/><stop offset="${off}" style="stop-color:var(--up);stop-opacity:.04"/><stop offset="${off}" style="stop-color:var(--down);stop-opacity:.04"/><stop offset="1" style="stop-color:var(--down);stop-opacity:.28"/></linearGradient>` +
+          `</defs>`;
+      }
+      svg.innerHTML = defs +
         bandParts.join("") + gridParts.join("") + tickParts.join("") + areaSvg + refLine + gapPaths.join("") + lineParts.join("") + volParts.join("") + endDot + hoverEls;
       curLine = svg.querySelector(".fk-cur");
       hdot = svg.querySelector(".fk-hdot");
@@ -1320,12 +1334,12 @@
         if (heldIdx < 0) heldIdx = 0;
         const hp = P[heldIdx], hx = X(targetT), hy = clamp(view.Y(hp[1]), TOP, PBOT);
         if (curLine) { curLine.setAttribute("x1", f1(hx)); curLine.setAttribute("x2", f1(hx)); curLine.style.display = ""; }
-        if (hdot) { hdot.setAttribute("cx", f1(hx)); hdot.setAttribute("cy", f1(hy)); hdot.style.display = ""; }
+        if (hdot) { hdot.setAttribute("cx", f1(hx)); hdot.setAttribute("cy", f1(hy)); hdot.style.display = ""; if (splitRef != null) hdot.style.fill = tone(hp[1]); }
         linesTip = [h("b", { text: "no trades" }), h("div", { text: flkrStamp(targetT, cur.daily) }), h("div", { text: flkrSession(targetT) }), h("div", { text: "Last price " + px(hp[1]) })];
       } else {
         const px0 = X(p[0]), py0 = view.Y(p[1]);
         if (curLine) { curLine.setAttribute("x1", f1(px0)); curLine.setAttribute("x2", f1(px0)); curLine.style.display = ""; }
-        if (hdot) { hdot.setAttribute("cx", f1(px0)); hdot.setAttribute("cy", f1(py0)); hdot.style.display = ""; }
+        if (hdot) { hdot.setAttribute("cx", f1(px0)); hdot.setAttribute("cy", f1(py0)); hdot.style.display = ""; if (splitRef != null) hdot.style.fill = tone(p[1]); }
         linesTip = [h("b", { text: px(p[1]) }), h("div", { text: flkrStamp(p[0], cur.daily) }), h("div", { text: flkrSession(p[0]) }),
           h("div", { text: "Open " + px(p[3]) + " · High " + px(p[4]) }), h("div", { text: "Low " + px(p[5]) + " · Close " + px(p[1]) })];
         if (p[6] > 0) linesTip.push(h("div", { text: "Volume " + fmt(p[6]) }));

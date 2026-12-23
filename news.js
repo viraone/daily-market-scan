@@ -503,7 +503,7 @@
 #tab-news .nm-playbtn:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
 #tab-news .nm-playline { margin-top: 6px; }
 #tab-news .nm-playline:empty { display: none; }
-#tab-news .nm-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: var(--ink2); }
+#tab-news .nm-clegend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; color: var(--ink2); }
 #tab-news .nm-key { display: inline-flex; align-items: center; gap: 5px; }
 #tab-news .nm-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 #tab-news .nm-sw-line { width: 14px; height: 3px; border-radius: 2px; background: var(--s1); }
@@ -1372,7 +1372,7 @@
         legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-head", "aria-hidden": "true" }), "Headline"));
       }
       legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-off", "aria-hidden": "true" }), "Outside regular hours"));
-      const legend = h("div", { class: "nm-legend" }, ...legendItems);
+      const legend = h("div", { class: "nm-clegend" }, ...legendItems);
 
       const how = h("details", { class: "nm-how" },
         h("summary", { text: "How to read this chart" }),

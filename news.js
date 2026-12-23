@@ -534,6 +534,18 @@
 #tab-news .nm-sw-alert { background: var(--up); }
 #tab-news .nm-sw-head { background: var(--ink); }
 #tab-news .nm-sw-off { border-radius: 2px; background: var(--wash); border: 1px solid var(--border); }
+#tab-news .nm-sw-cup { border-radius: 2px; background: var(--surface); border: 2px solid var(--up); box-sizing: border-box; }
+#tab-news .nm-sw-cdown { border-radius: 2px; background: var(--down); }
+#tab-news .nm-sw-vol { border-radius: 2px; background: var(--muted); }
+#tab-news .nm-sw.nm-sw-mkt { width: 16px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--ink2); }
+#tab-news .nm-svg .nm-c-up { fill: var(--surface); stroke: var(--up); stroke-width: 1.4; }
+#tab-news .nm-svg .nm-c-down { fill: var(--down); stroke: var(--down); stroke-width: 1.4; }
+#tab-news .nm-svg .nm-vol { fill: var(--muted); }
+#tab-news .nm-svg .nm-mline { fill: none; stroke: var(--ink2); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
+#tab-news .nm-tools .seg.nm-zoom { flex-wrap: wrap; }
+#tab-news .nm-tools .nm-playbtn[hidden] { display: none; }
+#tab-news .nm-vnote { margin: 6px 0 0; max-width: 560px; }
+#tab-news .nm-vnote:empty { display: none; }
 #tab-news .nm-how { margin-top: 4px; }
 #tab-news .nm-how summary { cursor: pointer; padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--s1); }
 #tab-news .nm-how p { margin: 2px 0 0; }
@@ -914,8 +926,12 @@
     };
   }
 
+  function viewKit() { return { etTime, niceTicks, timeTicks, money, pct, svgEl }; }
+  function extraView(mode) { return !!(typeof window !== "undefined" && window.NewsViews && window.NewsViews.has(mode)); }
+
   function chartView(j, mode) {
     if (!j || !j.chart || !j.chart.pts) return null;
+    if (extraView(mode)) { const e = window.NewsViews.view(j, mode, viewKit()); if (e) return e; mode = "day"; }
     if (mode === "week") { const w = weekView(j); if (w) return w; mode = "day"; }
     const dayStart = etTime(j.day, 4, 0);
     const dayEnd = etTime(j.day, 20, 0);
@@ -975,6 +991,7 @@
   }
 
   function paintChart(svg, j, v) {
+    if (extraView(v.mode)) { window.NewsViews.paint(svg, j, v, viewKit()); return; }
     while (svg.firstChild) svg.removeChild(svg.firstChild);
 
     function add(tag, attrs, text) {
@@ -1354,6 +1371,12 @@
       if (wk && wk.mode === "week") {
         btnDefs.push(["Mon \u2013 Fri", "week"]);
       }
+      if (window.NewsViews) {
+        for (const [label, mode] of window.NewsViews.MODES) {
+          const ev = chartView(j, mode);
+          if (ev && ev.mode === mode) btnDefs.push([label, mode]);
+        }
+      }
       const btnPairs = [];
       const buttons = btnDefs.map(([label, mode]) => {
         const btn = h("button", {
@@ -1377,6 +1400,9 @@
       let play = null;
       let playBtn = null;
       const playLine = h("div", { class: "sub nm-playline", "aria-live": "off" });
+      let legend = null;
+      let baseKeys = [];
+      const viewNote = h("div", { class: "sub nm-vnote" });
 
       function stopPlay() {
         if (play) {
@@ -1467,11 +1493,24 @@
         cross.appendChild(dot);
         svg.appendChild(cross);
         tip.style.display = "none";
+        dress();
       }
 
       function hideTip() {
         tip.style.display = "none";
         if (cross) cross.style.display = "none";
+      }
+
+      function placeTip(cx, box) {
+        tip.style.display = "block";
+        const px = cx / v.W * box.width;
+        if (cx > v.W * 0.6) {
+          tip.classList.add("nm-tip-left");
+          tip.style.left = (px - 12) + "px";
+        } else {
+          tip.classList.remove("nm-tip-left");
+          tip.style.left = (px + 12) + "px";
+        }
       }
 
       function show(evt) {
@@ -1481,6 +1520,18 @@
         const sx = (evt.clientX - box.left) / box.width * v.W;
         if (sx < v.l || sx > v.r) {
           hideTip();
+          return;
+        }
+        if (extraView(v.mode)) {
+          const info = window.NewsViews.tip(j, v, v.tAt(sx), viewKit());
+          if (!info) { hideTip(); return; }
+          const line = cross.querySelector(".nm-xline");
+          const dot = cross.querySelector(".nm-xdot");
+          line.setAttribute("x1", info.x); line.setAttribute("x2", info.x);
+          dot.setAttribute("cx", info.x); dot.setAttribute("cy", info.y);
+          cross.style.display = "";
+          tip.replaceChildren(...info.rows.map(r => h("div", { class: r.cls || "" }, r.bold ? h("b", { text: r.text }) : r.text)));
+          placeTip(info.x, box);
           return;
         }
         const tm = v.tAt(sx);
@@ -1521,15 +1572,7 @@
           }
         }
         tip.replaceChildren(...rows);
-        tip.style.display = "block";
-        const px = cx / v.W * box.width;
-        if (cx > v.W * 0.6) {
-          tip.classList.add("nm-tip-left");
-          tip.style.left = (px - 12) + "px";
-        } else {
-          tip.classList.remove("nm-tip-left");
-          tip.style.left = (px + 12) + "px";
-        }
+        placeTip(cx, box);
       }
 
       svg.addEventListener("pointermove", show);
@@ -1550,7 +1593,17 @@
         legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-head", "aria-hidden": "true" }), "Headline"));
       }
       legendItems.push(h("span", { class: "nm-key" }, h("i", { class: "nm-sw nm-sw-off", "aria-hidden": "true" }), "Outside regular hours"));
-      const legend = h("div", { class: "nm-clegend" }, ...legendItems);
+      baseKeys = [...legendItems];
+      legend = h("div", { class: "nm-clegend" }, ...legendItems);
+      dress();
+
+      function dress() {
+        if (!legend) return;
+        const extra = extraView(v.mode);
+        legend.replaceChildren(...(extra ? window.NewsViews.legend(v.mode).map(([cls, label]) => h("span", { class: "nm-key" }, h("i", { class: "nm-sw " + cls, "aria-hidden": "true" }), label)) : baseKeys));
+        viewNote.textContent = extra ? window.NewsViews.note(v.mode) : "";
+        if (playBtn) playBtn.hidden = v.mode === "month";
+      }
 
       const how = h("details", { class: "nm-how" },
         h("summary", { text: "How to read this chart" }),
@@ -1562,7 +1615,7 @@
       const toolKids = [toolbar];
       if (playBtn) toolKids.push(playBtn);
       const tools = h("div", { class: "nm-tools" }, ...toolKids);
-      return h("div", { class: "nm-chart" }, tools, wrap, playLine, legend, how);
+      return h("div", { class: "nm-chart" }, tools, wrap, playLine, viewNote, legend, how);
     } catch (e) {
       return noChart;
     }
@@ -2010,6 +2063,7 @@
 
   function render(data) {
     lastRows = (data && data.rows) || [];
+    for (const j of (data && data.jumps) || []) j.market = (data.market || {})[j.day] || null;   // the S&P 500 fund for that day, for the "vs market" view
     const root = $("#tab-news");
     root.replaceChildren();
 

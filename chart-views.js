@@ -338,10 +338,10 @@
     dt.textContent = dTxt;
     svg.appendChild(dt);
     const refY = v.mode === "market" ? v.y(0) : v.y(j.ref);
-    svg.appendChild(kit.svgEl("line", { x1: v.l, x2: v.r, y1: refY, y2: refY, class: "nm-ref" }));
+    svg.appendChild(kit.svgEl("line", { x1: v.l, x2: v.r, y1: refY, y2: refY, class: v.mode === "market" ? "nm-zero0" : "nm-ref" }));
     const rlbl = kit.svgEl("text", { x: v.r - 4, y: refY - 4, class: "nm-lbl nm-reflbl", "text-anchor": "end" });
-    rlbl.textContent = v.mode === "market" ? "Previous close" : "Previous close " + kit.money(j.ref);
-    svg.appendChild(rlbl);
+    rlbl.textContent = "Previous close " + kit.money(j.ref);
+    if (v.mode !== "market") svg.appendChild(rlbl);
     if (v.mode === "candles") {
       const w = Math.max(1.5, (v.x(v.t0 + 900) - v.x(v.t0)) * 0.7);
       for (const bar of v.bars) {
@@ -378,17 +378,12 @@
       svg.appendChild(kit.svgEl("polyline", { points: spts, class: "nm-line", fill: "none" }));
       const lastM = v.mkt[v.mkt.length - 1];
       const lastS = v.stock[v.stock.length - 1];
-      const my = v.y(lastM[1]);
-      const sy = v.y(lastS[1]);
-      const mtxt = kit.svgEl("text", { x: v.r - 4, y: my - 6, class: "nm-lbl", "text-anchor": "end" });
-      mtxt.textContent = "S&P 500 " + kit.pct(lastM[1], 1);
-      const stxt = kit.svgEl("text", { x: v.r - 4, y: sy - 6, class: "nm-lbl", "text-anchor": "end" });
+      const stxt = kit.svgEl("text", { x: v.l + 6, y: v.t + 14, class: "nm-lbl nm-vsme", "text-anchor": "start" });
       stxt.textContent = "This stock " + kit.pct(lastS[1], 1);
-      if (Math.abs(my - sy) < 12) {
-        mtxt.setAttribute("y", sy + 24);
-      }
-      svg.appendChild(mtxt);
+      const mtxt = kit.svgEl("text", { x: v.l + 6, y: v.t + 28, class: "nm-lbl", "text-anchor": "start" });
+      mtxt.textContent = "S&P 500 " + kit.pct(lastM[1], 1);
       svg.appendChild(stxt);
+      svg.appendChild(mtxt);
     }
     for (const step of (j.steps || [])) {
       if (v.t0 <= step.at && step.at <= v.t1) {

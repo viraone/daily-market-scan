@@ -444,10 +444,30 @@
 #tab-news .nm-fl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 2px; }
 #tab-news .nm-fv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #tab-news .nm-steps { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 400; }
-#tab-news .nm-heads { margin-top: 12px; }
-#tab-news .nm-hl { padding: 8px 0; border-top: 1px solid var(--grid); font-size: 13.5px; }
-#tab-news .nm-hl .pill { margin: 3px 6px 0 0; display: inline-block; }
-#tab-news .nm-hl.nm-main { border-left: 3px solid var(--s1); padding-left: 9px; }
+#tab-news .nm-heads { margin-top: 18px; }
+#tab-news .nm-heads h4.nm-h { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+#tab-news .nm-hl { padding: 12px 0 14px; border-top: 1px solid var(--grid); font-size: 13.5px; }
+#tab-news .nm-hl:last-child { padding-bottom: 2px; }
+#tab-news .nm-hrow { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 10px; }
+#tab-news .nm-hn { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--page); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+#tab-news .nm-hmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; min-height: 22px; color: var(--muted); font-size: 12.5px; }
+#tab-news .nm-hmeta > span + span::before { content: "·"; margin: 0 7px; color: var(--muted); }
+#tab-news .nm-hmeta .nm-hbadge { color: var(--ink); font-weight: 600; }
+#tab-news a.nm-htitle { display: block; margin: 4px 0 8px; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+#tab-news .nm-htags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+#tab-news .nm-htags .pill { margin: 0; padding: 2px 9px; font-size: 11.5px; }
+#tab-news .nm-meter { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink2); }
+#tab-news .nm-meter .nm-pip { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--muted); box-sizing: border-box; }
+#tab-news .nm-meter .nm-pip.on { background: var(--ink); border-color: var(--ink); }
+#tab-news .nm-meter > span { margin-left: 4px; }
+#tab-news .nm-hwhy { margin-top: 8px; color: var(--ink2); line-height: 1.45; max-width: 720px; }
+#tab-news .nm-hwhy .nm-hlab { color: var(--muted); }
+#tab-news .nm-hact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; }
+#tab-news .nm-hact .nm-exbtn { margin-top: 0; }
+#tab-news a.nm-hopen { color: var(--ink2); font-size: 13px; text-decoration: none; padding: 8px 0; }
+#tab-news a.nm-hopen:hover { text-decoration: underline; }
+#tab-news .nm-hl > .nm-ex { margin: 12px 0 0 32px; }
+@media (max-width: 760px) { #tab-news .nm-hl > .nm-ex { margin-left: 0; } #tab-news a.nm-hopen { padding: 13px 0; } }
 #tab-news .nm-exbtn { display: inline-block; margin-top: 8px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--muted); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 #tab-news .nm-exbtn:hover { background: var(--wash); }
 #tab-news .nm-exbtn:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
@@ -1610,19 +1630,46 @@
     if (!j.others || !j.others.length) {
       return h("div", { class: "nm-heads" }, h("div", { class: "sub", text: "No headline details." }));
     }
-    const items = j.others.map((o, i) => h("div", { class: "nm-hl" + (o.main ? " nm-main" : "") },
-      h("div", { class: "sub", text: "#" + (i + 1) + " · " + when(o.ts) + (o.main ? " · the one the alert was matched to" : "") }),
-      h("a", { class: "link", href: o.url, target: "_blank", rel: "noopener", text: o.title }),
-      h("div", {},
-        h("span", { class: "pill", text: o.source }),
-        h("span", { class: "pill", text: eventName(o.event) }),
-        h("span", { class: "pill", text: dirWord(o.dir) + " · " + o.strength + "/5" })
-      ),
-      h("div", { class: "sub", text: o.why }),
-      ...explainButton(o)
-    ));
+    const items = j.others.map((o, i) => {
+      const s = Math.max(0, Math.min(5, Math.round(Number(o.strength) || 0)));
+      const [btn, panel] = explainButton(o);
+      const meta = [
+        h("span", { text: when(o.ts) }),
+        o.source ? h("span", { text: o.source }) : null,
+        o.main ? h("span", { class: "nm-hbadge", text: "Matched to the alert" }) : null
+      ].filter(Boolean);
+      const pips = [];
+      for (let k = 0; k < 5; k++) {
+        pips.push(h("i", { class: k < s ? "nm-pip on" : "nm-pip" }));
+      }
+      const whyKids = o.why ? [
+        h("span", { class: "nm-hlab", text: "Why that score: " }),
+        o.why
+      ] : [];
+      const row = h("div", { class: "nm-hrow" },
+        h("span", { class: "nm-hn", "aria-hidden": "true", text: String(i + 1) }),
+        h("div", { class: "nm-hbody" },
+          h("div", { class: "nm-hmeta" }, ...meta),
+          h("a", { class: "link nm-htitle", href: o.url, target: "_blank", rel: "noopener", text: o.title }),
+          h("div", { class: "nm-htags" },
+            h("span", { class: "pill", text: eventName(o.event) }),
+            h("span", { class: "pill", text: o.dir === "up" ? "Direction: up" : o.dir === "down" ? "Direction: down" : "Direction: unclear" }),
+            h("span", { class: "nm-meter", title: "The model scored this headline " + s + " of 5" },
+              ...pips,
+              h("span", { text: "Strength " + s + " of 5" })
+            )
+          ),
+          whyKids.length ? h("div", { class: "nm-hwhy" }, ...whyKids) : null,
+          h("div", { class: "nm-hact" },
+            btn,
+            h("a", { class: "nm-hopen", href: o.url, target: "_blank", rel: "noopener", text: "Read the notice \u2197" })
+          )
+        )
+      );
+      return h("div", { class: "nm-hl" + (o.main ? " nm-main" : "") }, row, panel);
+    });
     return h("div", { class: "nm-heads" },
-      h("div", { class: "nm-fl", text: j.others.length > 1 ? "All " + j.others.length + " headlines about it in the 36 hours before" : "The headline" }),
+      h("h4", { class: "nm-h", text: j.others.length > 1 ? j.others.length + " headlines in the 36 hours before" : "The headline" }),
       ...items
     );
   }

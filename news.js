@@ -450,9 +450,9 @@
 #tab-news .nm-hl:last-child { padding-bottom: 2px; }
 #tab-news .nm-hrow { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 10px; }
 #tab-news .nm-hn { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--page); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
-#tab-news .nm-hmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; min-height: 22px; color: var(--muted); font-size: 12.5px; }
-#tab-news .nm-hmeta > span + span::before { content: "·"; margin: 0 7px; color: var(--muted); }
-#tab-news .nm-hmeta .nm-hbadge { color: var(--ink); font-weight: 600; }
+#tab-news .nm-hmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 22px; color: var(--muted); font-size: 12.5px; }
+#tab-news .nm-hmeta > span + span:not(.nm-hbadge)::before { content: "·"; margin-right: 8px; color: var(--muted); }
+#tab-news .nm-hmeta .nm-hbadge { color: var(--ink); font-weight: 600; font-size: 11.5px; border: 1px solid var(--muted); border-radius: 999px; padding: 1px 8px; }
 #tab-news a.nm-htitle { display: block; margin: 4px 0 8px; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 #tab-news .nm-htags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 #tab-news .nm-htags .pill { margin: 0; padding: 2px 9px; font-size: 11.5px; }

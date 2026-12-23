@@ -706,7 +706,7 @@
   /* ---- Price cards at the top of the scan page, side by side: one per stock in QUOTES. Each reads its own file (see tools/flkr_quote.py, tools/publish_flkr.py).
      To add a stock: add it to SYMBOLS in tools/flkr_quote.py and QUOTES in tools/publish_flkr.py, then add a line here. korea: the fund follows the Seoul market. ---- */
   const QUOTE_BASE = PUBLIC ? "https://raw.githubusercontent.com/viraone/daily-market-scan/quotes/" : "";
-  const QUOTES = [{ sym: "SOFI", file: "sofi.json" }, { sym: "AMTM", file: "amtm.json" }, { sym: "SEMI", file: "semi.json" }, { sym: "SCHG", file: "schg.json", split: true }].map(q => Object.assign(q, { el: null, data: null, failed: false, range: "d1" }));
+  const QUOTES = [{ sym: "SOFI", file: "sofi.json", split: true }, { sym: "AMTM", file: "amtm.json", split: true }, { sym: "SEMI", file: "semi.json", split: true }, { sym: "SCHG", file: "schg.json", split: true }].map(q => Object.assign(q, { el: null, data: null, failed: false, range: "d1" }));
   const FK = { timer: null, hooked: false, gid: 0, row: null, busy: false, lastPoll: 0, down: false };
   const flkrN = v => (typeof v === "number" && isFinite(v) ? v : null);
   const FLKR_CSS = `
@@ -1104,7 +1104,7 @@
       const take = v => { if (v < lo) lo = v; if (v > hi) hi = v; };
       if (visPts.length) for (const p of visPts) take(p[1]);
       else take(fallback[1]);
-      if (q.range === "d1" && cur.ref != null) take(cur.ref);
+      if ((q.range === "d1" || cur.showRef) && cur.ref != null) take(cur.ref);
       if (lo === hi) { lo -= 0.5; hi += 0.5; } else { const pad = (hi - lo) * 0.08; lo -= pad; hi += pad; }
       const Y = v => TOP + (1 - (v - lo) / (hi - lo)) * (PBOT - TOP);
       const viewFirst = visPts.length ? visPts[0][1] : fallback[1];
@@ -1204,9 +1204,9 @@
 
       // previous close line on d1
       let refLine = "";
-      if (q.range === "d1" && cur.ref != null) {
+      if ((q.range === "d1" || cur.showRef) && cur.ref != null) {
         const ry = Y(cur.ref);
-        refLine = `<line x1="${f1(vx0)}" x2="${f1(vx1)}" y1="${f1(ry)}" y2="${f1(ry)}" stroke="currentColor" opacity=".4" stroke-dasharray="4 4"/><text x="${f1(vx0 + 2)}" y="${f1(Math.max(TOP + 10, ry - 5))}" font-size="11" fill="currentColor" opacity=".6">prev close ${px(cur.ref)}</text>`;
+        refLine = `<line x1="${f1(vx0)}" x2="${f1(vx1)}" y1="${f1(ry)}" y2="${f1(ry)}" stroke="currentColor" opacity=".4" stroke-dasharray="4 4"/><text x="${f1(vx0 + 2)}" y="${f1(Math.max(TOP + 10, ry - 5))}" font-size="11" fill="currentColor" opacity=".6">${cur.showRef ? "last close" : "prev close"} ${px(cur.ref)}</text>`;
       }
 
       // price line, area fill, and dashed held-price steps over gaps
@@ -1344,7 +1344,7 @@
           h("div", { text: "Open " + px(p[3]) + " · High " + px(p[4]) }), h("div", { text: "Low " + px(p[5]) + " · Close " + px(p[1]) })];
         if (p[6] > 0) linesTip.push(h("div", { text: "Volume " + fmt(p[6]) }));
         if (q.range === "d1") {
-          if (cur.ref != null) linesTip.push(h("div", { text: pct((p[1] - cur.ref) / cur.ref, 2) + " vs the previous close" }));
+          if (cur.ref != null) linesTip.push(h("div", { text: pct((p[1] - cur.ref) / cur.ref, 2) + (cur.showRef ? " vs the last close" : " vs the previous close") }));
         } else if (view.viewFirst) {
           linesTip.push(h("div", { text: pct(p[1] / view.viewFirst - 1, 2) + " from the start of this view" }));
         }
@@ -1448,6 +1448,8 @@
     };
     series.d1 = mk(C.d1, 300, 2700, false, C.d1 ? flkrN(C.d1.ref) : null);
     series.d5 = mk(C.d5, 300, 2700, false, null);
+    // a thinly traded fund (SEMI) has no last-session series: split its 5-day chart at the last close instead
+    if (q.split && !series.d1 && series.d5 && d.close && flkrN(d.close.price) != null) { series.d5.ref = d.close.price; series.d5.showRef = true; }
     const hc = q.hist && q.hist.chart ? q.hist.chart : null;
     let m1 = hc ? mk(hc.m1, 1800, 5400, false, null) : null;
     if (!m1 && C.m1) m1 = mk(shifted(C.m1), 86400, 400000, true, null);

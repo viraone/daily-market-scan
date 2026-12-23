@@ -295,6 +295,22 @@
     return sec;
   }
 
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function shortDay(day) {
+    if (!day) return "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+    const parts = day.split("-");
+    const monthIdx = parseInt(parts[1], 10) - 1;
+    const dayNum = parseInt(parts[2], 10);
+    return MONTHS[monthIdx] + " " + dayNum;
+  }
+
+  function tone(v) {
+    const r = Math.round(v * 1000);
+    return r > 0 ? "up" : r < 0 ? "down" : "flat";
+  }
+
   function similarCases(rows, o, limit) {
     if (!rows || !o) return null;
     const matches = [];
@@ -579,37 +595,43 @@
     hrow.appendChild(el("th", null, "Day"));
     hrow.appendChild(el("th", null, "Stock"));
     hrow.appendChild(el("th", null, "Headline"));
-    hrow.appendChild(el("th", null, "Highest"));
-    hrow.appendChild(el("th", null, "Lowest"));
-    hrow.appendChild(el("th", null, "After 4 hours"));
+    hrow.appendChild(el("th", { class: "n" }, "High"));
+    hrow.appendChild(el("th", { class: "n" }, "Low"));
+    hrow.appendChild(el("th", { class: "n" }, "4 hrs later"));
     thead.appendChild(hrow);
     table.appendChild(thead);
     const tbody = el("tbody");
     for (const c of s.cases) {
       const tr = el("tr");
-      tr.appendChild(el("td", null, c.day));
-      tr.appendChild(el("td", null, c.sym));
-      let title = c.title || "";
-      let linkText = title;
-      if (title.length > 70) {
-        linkText = title.slice(0, 70) + "\u2026";
-      }
+      tr.appendChild(el("td", { class: "nx-day" }, shortDay(c.day)));
+      tr.appendChild(el("td", { class: "nx-sym" }, c.sym));
+      const title = c.title || "";
       tr.appendChild(
         el(
           "td",
-          null,
+          { class: "nx-title" },
           el("a", {
             class: "link",
             href: c.url,
             target: "_blank",
             rel: "noopener",
-            text: linkText,
+            title: title,
+            text: title,
           })
         )
       );
-      tr.appendChild(el("td", null, pct(c.up)));
-      tr.appendChild(el("td", null, pct(c.down)));
-      tr.appendChild(el("td", null, pct(c.end)));
+      const upTone = tone(c.up);
+      const downTone = tone(c.down);
+      const endTone = tone(c.end);
+      tr.appendChild(
+        el("td", { class: "n " + upTone, "data-label": "High" }, upTone === "flat" ? "0.0%" : pct(c.up))
+      );
+      tr.appendChild(
+        el("td", { class: "n " + downTone, "data-label": "Low" }, downTone === "flat" ? "0.0%" : pct(c.down))
+      );
+      tr.appendChild(
+        el("td", { class: "n " + endTone, "data-label": "4 hrs later" }, endTone === "flat" ? "0.0%" : pct(c.end))
+      );
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
@@ -674,11 +696,33 @@
 #tab-news .nx-dots .nx-flat { fill: var(--muted); }
 #tab-news .nx-hist path.nx-up { fill: var(--up); }
 #tab-news .nx-hist path.nx-down { fill: var(--down); }
-#tab-news .nx-cases { border-collapse: collapse; font-size: 12.5px; margin: 6px 0; width: 100%; }
-#tab-news .nx-cases th, #tab-news .nx-cases td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+#tab-news .nx-cases { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; margin: 8px 0 6px; }
+#tab-news .nx-cases th, #tab-news .nx-cases td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: baseline; white-space: nowrap; }
+#tab-news .nx-cases th { position: static; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+#tab-news .nx-cases tbody tr:last-child td { border-bottom: 0; }
+#tab-news .nx-cases .n { text-align: right; font-variant-numeric: tabular-nums; padding-right: 0; padding-left: 8px; }
+#tab-news .nx-cases th:nth-child(1) { width: 54px; }
+#tab-news .nx-cases th:nth-child(2) { width: 52px; }
+#tab-news .nx-cases th:nth-child(4), #tab-news .nx-cases th:nth-child(5) { width: 60px; }
+#tab-news .nx-cases th:nth-child(6) { width: 92px; }
+#tab-news .nx-cases .nx-day { color: var(--ink2); }
+#tab-news .nx-cases .nx-sym { font-weight: 700; }
+#tab-news .nx-cases .nx-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) {
+  #tab-news .nx-cases, #tab-news .nx-cases tbody { display: block; }
+  #tab-news .nx-cases thead { display: none; }
+  #tab-news .nx-cases tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--grid); }
+  #tab-news .nx-cases tbody tr:last-child { border-bottom: 0; }
+  #tab-news .nx-cases td { display: block; border: 0; padding: 0; }
+  #tab-news .nx-cases .nx-sym { grid-column: 1; grid-row: 1; }
+  #tab-news .nx-cases .nx-day { grid-column: 2 / 4; grid-row: 1; text-align: right; }
+  #tab-news .nx-cases .nx-title { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
+  #tab-news .nx-cases .nx-title a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; padding: 6px 0; line-height: 1.35; }
+  #tab-news .nx-cases .n { grid-row: 3; text-align: left; padding: 0; font-weight: 600; }
+  #tab-news .nx-cases .n::before { content: attr(data-label); display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+}
 @media (max-width: 760px) { #tab-news .nx-two { grid-template-columns: 1fr; } }
 #tab-news .nx-sec, #tab-news .nx { min-width: 0; }
-@media (max-width: 760px) { #tab-news .nx-cases { display: block; overflow-x: auto; } #tab-news .nx-cases td:nth-child(3) { min-width: 190px; } #tab-news .nx-cases td:nth-child(1) { white-space: nowrap; } }
 @media (max-width: 760px) { #tab-news .nx-listen, #tab-news .nx-levels button { min-height: 44px; } }
 #tab-news .nx-ask[hidden] { display: none; }
 #tab-news .nx-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
@@ -897,7 +941,7 @@
     return root;
   }
 
-  const api = { panel, splitFacts, levelText, EXTRA, todayKey, sortNext, similarCases, xOf, askError, bins };
+  const api = { panel, splitFacts, levelText, EXTRA, todayKey, sortNext, similarCases, xOf, askError, bins, shortDay, tone };
   if (typeof window !== "undefined") window.NewsExplain = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

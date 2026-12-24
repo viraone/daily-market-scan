@@ -179,7 +179,7 @@
         let started = false;
         for (let i = 0; i < days.length; i++) {
           const v = p.values[i];
-          if (v === null || v === undefined) continue;
+          if (v === null || v === undefined) { started = false; continue; }   // leave a gap
           const px = x(i);
           const py = y(v);
           if (!started) {
@@ -270,7 +270,7 @@
         let started = false;
         for (let i = 0; i < days.length; i++) {
           const v = ln.values[i];
-          if (v === null || v === undefined) continue;
+          if (v === null || v === undefined) { started = false; continue; }   // leave a gap
           const px = x(i);
           const py = y(v);
           if (!started) {

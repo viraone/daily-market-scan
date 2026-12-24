@@ -982,7 +982,7 @@
     const seg = h("div", { class: "fk-seg", role: "group", "aria-label": "Chart range" });
     for (const k of keys) seg.append(h("button", { type: "button", text: names[k] || k, "aria-pressed": String(k === q.range), onclick: () => {
       q.range = k; q.fromRight = 0; q.hover = null;
-      if (k === "m1" || k === "m6") { if (typeof pollHistory === "function") pollHistory(q); }
+      if (k !== "d1") { if (typeof pollHistory === "function") pollHistory(q); }
       redraw();
     } }));
     const top = h("div", { class: "fk-chart-top" }, h("h3", { class: "fk-h", text: "Price" }), seg);
@@ -998,6 +998,12 @@
       try { return [top, window.SixMonth.view(q, q.hist.six, width)]; }
       catch (e) { console.warn("6-month view:", e); }     // the hourly chart below still works
     }
+    if (q.range === "d5" && window.FiveDay && series.d5 && !(q.week && q.week.timeline)) {
+      const five = series.d5, ref = five.showRef && five.ref != null ? { value: five.ref, label: "last close " + px(five.ref) } : null;
+      try { return [top, window.FiveDay.view(q, five.points, q.hist && q.hist.six, width, ref, () => { q.week.timeline = true; redraw(); })]; }
+      catch (e) { console.warn("5-day view:", e); }      // the timeline below still works
+    }
+    if (q.range === "d5" && q.week && q.week.timeline) zseg.append(h("button", { type: "button", text: "Back to 5-day view", onclick: () => { q.week.timeline = false; q.weekEl = null; redraw(); } }));
     const cur = series[q.range];
     if (!cur || !cur.points || cur.points.length < 2) {
       const msg = q.range === "m6"
@@ -1446,7 +1452,7 @@
     if (series.d1) keys.push("d1");
     keys.push("d5", "m1", "m6");
     if (!keys.includes(q.range)) q.range = series.d1 ? "d1" : series.d5 ? "d5" : series.m1 ? "m1" : "m6";
-    if ((q.range === "m1" || q.range === "m6") && typeof pollHistory === "function") pollHistory(q);
+    if (q.range !== "d1" && typeof pollHistory === "function") pollHistory(q);
     const box = h("div", { class: "fk-chart" });
     box.redraw = () => {
       box.replaceChildren(...flkrChartParts(q, series, keys, box.redraw, box.clientWidth));

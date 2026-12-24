@@ -982,7 +982,7 @@
     const seg = h("div", { class: "fk-seg", role: "group", "aria-label": "Chart range" });
     for (const k of keys) seg.append(h("button", { type: "button", text: names[k] || k, "aria-pressed": String(k === q.range), onclick: () => {
       q.range = k; q.fromRight = 0; q.hover = null;
-      if (k !== "d1") { if (typeof pollHistory === "function") pollHistory(q); }
+      if (typeof pollHistory === "function") pollHistory(q);
       redraw();
     } }));
     const top = h("div", { class: "fk-chart-top" }, h("h3", { class: "fk-h", text: "Price" }), seg);
@@ -1004,6 +1004,11 @@
       catch (e) { console.warn("1-month view:", e); }     // the timeline below still works
     }
     if (q.range === "m1" && q.one && q.one.timeline) zseg.append(h("button", { type: "button", text: "Back to 1-month view", onclick: () => { q.one.timeline = false; q.oneEl = null; q.redraw(); } }));
+    if (q.range === "d1" && window.LastSession && series.d1 && !(q.day && q.day.timeline)) {
+      try { return [top, window.LastSession.view(q, series.d1.points, series.d1.ref, q.hist && q.hist.six, width, () => { q.day.timeline = true; q.redraw(); })]; }
+      catch (e) { console.warn("last-session view:", e); }     // the timeline below still works
+    }
+    if (q.range === "d1" && q.day && q.day.timeline) zseg.append(h("button", { type: "button", text: "Back to session view", onclick: () => { q.day.timeline = false; q.dayEl = null; q.redraw(); } }));
     if (q.range === "d5" && window.FiveDay && series.d5 && !(q.week && q.week.timeline)) {
       const five = series.d5, ref = five.showRef && five.ref != null ? { value: five.ref, label: "last close " + px(five.ref) } : null;
       try { return [top, window.FiveDay.view(q, five.points, q.hist && q.hist.six, width, ref, () => { q.week.timeline = true; q.redraw(); })]; }
@@ -1458,7 +1463,7 @@
     if (series.d1) keys.push("d1");
     keys.push("d5", "m1", "m6");
     if (!keys.includes(q.range)) q.range = series.d1 ? "d1" : series.d5 ? "d5" : series.m1 ? "m1" : "m6";
-    if (q.range !== "d1" && typeof pollHistory === "function") pollHistory(q);
+    if (typeof pollHistory === "function") pollHistory(q);   // every view uses it for averages and headlines
     const box = h("div", { class: "fk-chart" });
     box.redraw = () => {
       box.replaceChildren(...flkrChartParts(q, series, keys, box.redraw, box.clientWidth));

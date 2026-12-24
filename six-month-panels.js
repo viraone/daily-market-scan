@@ -73,7 +73,7 @@
       } else {
         label = monthName(item.month);
       }
-      if (i === last) {
+      if (i === last && (!opts || opts.soFar !== false)) {
         label += " so far";
       }
       txt(name, label);
@@ -140,19 +140,23 @@
       color: "var(--ink)"
     });
     var first = el("div", { fontSize: "13px", margin: "0" });
-    var line = dayNameFn(day.date) + ": " + (day.pct >= 0 ? "up " : "down ") + Math.abs(day.pct).toFixed(1) + "%";
-    if (day.volx !== null && day.volx !== undefined) {
-      line += ", with " + day.volx + " times the usual shares traded";
+    if (typeof o.describe === "function") {
+      txt(first, o.describe(day));
+    } else {
+      var line = dayNameFn(day.date) + ": " + (day.pct >= 0 ? "up " : "down ") + Math.abs(day.pct).toFixed(1) + "%";
+      if (day.volx !== null && day.volx !== undefined) {
+        line += ", with " + day.volx + " times the usual shares traded";
+      }
+      if (typeof day.note === "string") {
+        line += " (" + day.note + ")";
+      }
+      txt(first, line);
     }
-    if (typeof day.note === "string") {
-      line += " (" + day.note + ")";
-    }
-    txt(first, line);
     box.appendChild(first);
     var heads = day.heads || [];
     if (heads.length === 0) {
       var none = el("p", { fontSize: "13px", margin: "8px 0 0", lineHeight: "1.5" });
-      txt(none, "No headline naming " + o.sym + " was found around that day.");
+      txt(none, o.emptyText || "No headline naming " + o.sym + " was found around that day.");
       box.appendChild(none);
     }
     for (var j = 0; j < heads.length; j++) {
@@ -215,9 +219,12 @@
         }
       }
     }
-    var note = el("div", { fontSize: "12px", color: "var(--muted)", marginTop: "8px" });
-    txt(note, "News from around that day. It is not proof that it caused the move.");
-    box.appendChild(note);
+    var timed = typeof o.describe === "function";   // the last-session list is by time of day
+    if (!timed || heads.length) {
+      var note = el("div", { fontSize: "12px", color: "var(--muted)", marginTop: "8px" });
+      txt(note, "News from around that " + (timed ? "time" : "day") + ". It is not proof that it caused the move.");
+      box.appendChild(note);
+    }
     wrap.appendChild(box);
     return wrap;
   }

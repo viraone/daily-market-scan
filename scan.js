@@ -785,18 +785,6 @@
 .fk-stats dd{margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
 .fk-stats dd small{display:block;font-weight:400;font-size:11.5px;color:var(--muted)}
 .fk-stats .up{color:var(--up)}.fk-stats .down{color:var(--down)}
-.fk-ext{margin-top:22px}
-.fk-ext .fk-fine{margin:4px 0 10px}
-.fk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-.fk-tile{border:1px solid var(--border);border-radius:12px;padding:11px 13px;background:var(--surface)}
-.fk-tile-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
-.fk-tile-top b{color:var(--ink);font-weight:650}
-.fk-mini{font-size:11.5px;font-weight:650;border-radius:6px;padding:1px 7px;font-variant-numeric:tabular-nums}
-.fk-mini.up{background:color-mix(in srgb,var(--up) 14%,transparent);color:var(--up)}
-.fk-mini.down{background:color-mix(in srgb,var(--down) 14%,transparent);color:var(--down)}
-.fk-mini.flat{background:var(--wash);color:var(--ink2)}
-.fk-tile-px{font-size:21px;font-weight:700;margin:6px 0 3px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-.fk-tile small{display:block;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .fk-footer{margin-top:20px;padding-top:13px;border-top:1px solid var(--border)}
 .fk-foot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12px;color:var(--muted)}
 .fk-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:2px 10px;color:var(--ink2)}
@@ -871,23 +859,6 @@
     }
     if (rows.length) parts.push(h("dl", { class: "fk-stats" }, ...rows));
     return parts.length ? h("aside", { class: "fk-side" }, ...parts) : null;
-  }
-
-  function flkrExtended(d) {
-    if (!Array.isArray(d.extended) || !d.extended.length) return null;
-    const tiles = d.extended.slice(0, 4).map(e => {
-      const change = flkrN(e.change), cls = change == null || change === 0 ? "flat" : change > 0 ? "up" : "down";
-      const range = flkrN(e.low) != null && flkrN(e.high) != null ? px(e.low) + " – " + px(e.high) : "–";
-      return h("div", { class: "fk-tile" },
-        h("div", { class: "fk-tile-top" }, h("span", {}, h("b", { text: String(e.session || "") }), " · " + (e.date ? dayLabel(e.date) : "")),
-          change == null ? null : h("span", { class: "fk-mini " + cls, text: (change > 0 ? "▲ " : change < 0 ? "▼ " : "") + pct(change / 100, 2) })),
-        h("div", { class: "fk-tile-px", text: px(flkrN(e.last)) }),
-        h("small", { text: "Range " + range }),
-        h("small", { text: flkrN(e.volume) == null ? "" : fmt(e.volume) + " shares" }));
-    });
-    return h("section", { class: "fk-ext" }, h("h3", { class: "fk-h", text: "Premarket and after hours" }),
-      h("p", { class: "fk-fine", text: "Premarket is 1:00 to 6:30 AM Seattle time and after hours is 1:00 to 5:00 PM. Few shares trade then, so one trade can move the price a lot. Premarket change is from the previous day's close; after-hours change is from that day's close." }),
-      h("div", { class: "fk-tiles" }, ...tiles));
   }
 
   function flkrKorea() {
@@ -1509,7 +1480,7 @@
     const chart = flkrChart(q, d);
     if (chart) main.append(chart);
     const side = flkrSide(d, price);
-    const kids = [head, h("div", { class: "fk-body" + (side ? "" : " solo") }, main, side), flkrExtended(d), flkrFoot(q, d)];
+    const kids = [head, h("div", { class: "fk-body" + (side ? "" : " solo") }, main, side), flkrFoot(q, d)];
     if (q.sym === "SEMI" && S.semiHoldings && typeof S.semiHoldings === "object" && Array.isArray(S.semiHoldings.holdings) && S.semiHoldings.holdings.length) {
       const holds = S.semiHoldings.holdings;
       const sumW = holds.reduce((s, item) => s + (item.weightPct || 0), 0);

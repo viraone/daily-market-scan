@@ -45,10 +45,10 @@
     return pct >= 0 ? "var(--up,#178a3a)" : "var(--down,#c0392b)";
   }
 
-  function months(list) {
+  function months(list, opts) {
     var wrap = el("div");
     var h = el("h3", { fontSize: "12px", color: "var(--ink2)", margin: "0 0 6px" });
-    txt(h, "Month by month");
+    txt(h, (opts && opts.title) || "Month by month");
     wrap.appendChild(h);
     var grid = el("div", {
       display: "grid",
@@ -67,7 +67,16 @@
         color: "var(--ink)"
       });
       var name = el("div");
-      txt(name, i === last ? monthName(item.month) + " so far" : monthName(item.month));
+      var label;
+      if (opts && opts.name) {
+        label = opts.name(item);
+      } else {
+        label = monthName(item.month);
+      }
+      if (i === last) {
+        label += " so far";
+      }
+      txt(name, label);
       chip.appendChild(name);
       var val = el("div", { color: pctColor(item.pct) });
       txt(val, pctText(item.pct));

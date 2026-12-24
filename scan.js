@@ -998,9 +998,15 @@
       try { return [top, window.SixMonth.view(q, q.hist.six, width)]; }
       catch (e) { console.warn("6-month view:", e); }     // the hourly chart below still works
     }
+    q.redraw = redraw;   // the upgraded views are kept between repaints, so their buttons use the newest one
+    if (q.range === "m1" && window.SixMonth && q.hist && q.hist.six && q.hist.six.month && !(q.one && q.one.timeline)) {
+      try { return [top, window.SixMonth.view(q, q.hist.six, width, { month: true, onTimeline: () => { q.one.timeline = true; q.redraw(); } })]; }
+      catch (e) { console.warn("1-month view:", e); }     // the timeline below still works
+    }
+    if (q.range === "m1" && q.one && q.one.timeline) zseg.append(h("button", { type: "button", text: "Back to 1-month view", onclick: () => { q.one.timeline = false; q.oneEl = null; q.redraw(); } }));
     if (q.range === "d5" && window.FiveDay && series.d5 && !(q.week && q.week.timeline)) {
       const five = series.d5, ref = five.showRef && five.ref != null ? { value: five.ref, label: "last close " + px(five.ref) } : null;
-      try { return [top, window.FiveDay.view(q, five.points, q.hist && q.hist.six, width, ref, () => { q.week.timeline = true; redraw(); })]; }
+      try { return [top, window.FiveDay.view(q, five.points, q.hist && q.hist.six, width, ref, () => { q.week.timeline = true; q.redraw(); })]; }
       catch (e) { console.warn("5-day view:", e); }      // the timeline below still works
     }
     if (q.range === "d5" && q.week && q.week.timeline) zseg.append(h("button", { type: "button", text: "Back to 5-day view", onclick: () => { q.week.timeline = false; q.weekEl = null; redraw(); } }));

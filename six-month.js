@@ -51,16 +51,21 @@
     document.head.appendChild(s);
   }
 
-  function view(q, six, width) {
+  function view(q, six, width, opts) {
     addCss();
-    if (!q.six) {
-      q.six = { mode: "line", span: "6m", a20: false, a50: true, compare: false, selected: null, openId: null, picks: [] };
+    const key = opts && opts.month ? "one" : "six";
+    if (!q[key]) {
+      if (opts && opts.month) {
+        q[key] = { mode: "line", span: "1m", a20: true, a50: false, compare: false, selected: null, openId: null, picks: [] };
+      } else {
+        q[key] = { mode: "line", span: "6m", a20: false, a50: true, compare: false, selected: null, openId: null, picks: [] };
+      }
     }
-    if (q.sixEl && q.sixData === six && q.sixWidth === width) return q.sixEl;
+    if (q[key + "El"] && q[key + "Data"] === six && q[key + "Width"] === width) return q[key + "El"];
     var root = el("div", null, { class: "fk-six" });
     var readout = el("div", { fontSize: "13px", minHeight: "20px", color: "var(--ink)" }, { "aria-live": "polite" });
     function defaultText() {
-      var p = q.six.picks;
+      var p = q[key].picks;
       if (p.length === 0) return "Tap two days on the chart to compare them.";
       if (p.length === 1) {
         var d = six.days.find(function (x) { return x[0] === p[0]; });
@@ -83,14 +88,19 @@
       root.textContent = "";
       var all = six.days;
       var start = 0;
-      if (q.six.span === "6m") start = SixMath.startIndex(all, six.from);
-      else if (q.six.span === "3m") start = all.length - 63;
-      else if (q.six.span === "1m") start = all.length - 21;
+      if (opts && opts.month) {
+        if (q[key].span === "1m") start = SixMath.startIndex(all, six.month.from);
+        else if (q[key].span === "2w") start = all.length - 10;
+      } else {
+        if (q[key].span === "6m") start = SixMath.startIndex(all, six.from);
+        else if (q[key].span === "3m") start = all.length - 63;
+        else if (q[key].span === "1m") start = all.length - 21;
+      }
       if (start < 0) start = 0;
       var days = all.slice(start);
       var dateSet = {};
       for (var di = 0; di < days.length; di++) dateSet[days[di][0]] = di;
-      q.six.picks = q.six.picks.filter(function (p) { return dateSet[p] !== undefined; });
+      q[key].picks = q[key].picks.filter(function (p) { return dateSet[p] !== undefined; });
       var cw = Math.max(280, width || 600);
       var ctrl = el("div", { display: "flex", flexWrap: "wrap", gap: "8px" });
       function seg() { return el("div", { display: "flex", gap: "4px" }, { class: "fk-seg" }); }
@@ -101,19 +111,29 @@
         return b;
       }
       var g1 = seg();
-      g1.appendChild(btn("Line", q.six.mode === "line", function () { q.six.mode = "line"; render(); }));
-      g1.appendChild(btn("Candles", q.six.mode === "candles", function () { q.six.mode = "candles"; render(); }));
+      g1.appendChild(btn("Line", q[key].mode === "line", function () { q[key].mode = "line"; render(); }));
+      g1.appendChild(btn("Candles", q[key].mode === "candles", function () { q[key].mode = "candles"; render(); }));
       ctrl.appendChild(g1);
       var g2 = seg();
-      g2.appendChild(btn("6 months", q.six.span === "6m", function () { q.six.span = "6m"; render(); }));
-      g2.appendChild(btn("3 months", q.six.span === "3m", function () { q.six.span = "3m"; render(); }));
-      g2.appendChild(btn("1 month", q.six.span === "1m", function () { q.six.span = "1m"; render(); }));
+      if (opts && opts.month) {
+        g2.appendChild(btn("1 month", q[key].span === "1m", function () { q[key].span = "1m"; render(); }));
+        g2.appendChild(btn("2 weeks", q[key].span === "2w", function () { q[key].span = "2w"; render(); }));
+      } else {
+        g2.appendChild(btn("6 months", q[key].span === "6m", function () { q[key].span = "6m"; render(); }));
+        g2.appendChild(btn("3 months", q[key].span === "3m", function () { q[key].span = "3m"; render(); }));
+        g2.appendChild(btn("1 month", q[key].span === "1m", function () { q[key].span = "1m"; render(); }));
+      }
       ctrl.appendChild(g2);
       var g3 = seg();
-      g3.appendChild(btn("20-day average", q.six.a20, function () { q.six.a20 = !q.six.a20; render(); }));
-      g3.appendChild(btn("50-day average", q.six.a50, function () { q.six.a50 = !q.six.a50; render(); }));
-      g3.appendChild(btn("Compare with market", q.six.compare, function () { q.six.compare = !q.six.compare; render(); }));
+      g3.appendChild(btn("20-day average", q[key].a20, function () { q[key].a20 = !q[key].a20; render(); }));
+      g3.appendChild(btn("50-day average", q[key].a50, function () { q[key].a50 = !q[key].a50; render(); }));
+      g3.appendChild(btn("Compare with market", q[key].compare, function () { q[key].compare = !q[key].compare; render(); }));
       ctrl.appendChild(g3);
+      if (opts && opts.month) {
+        var g4 = seg();
+        g4.appendChild(btn("24/7 timeline", false, function () { opts.onTimeline(); }));
+        ctrl.appendChild(g4);
+      }
       root.appendChild(ctrl);
       var legend = el("div", { fontSize: "12px", color: "var(--ink2)", marginTop: "12px" });
       function swatch(color, dash) {
@@ -123,7 +143,7 @@
         for (var i = arr.length - 1; i >= 0; i--) if (arr[i] !== null && arr[i] !== undefined) return arr[i];
         return null;
       }
-      if (q.six.compare) {
+      if (q[key].compare) {
         var pairs = all.map(function (d) { return [d[0], d[4]]; });
         var dates = days.map(function (d) { return d[0]; });
         var selfPct = SixMath.percentFrom(pairs, dates);
@@ -145,14 +165,14 @@
           legend.appendChild(l3);
         }
       } else {
-        if (q.six.a20) {
+        if (q[key].a20) {
           var v20 = latest(SixMath.average(all, 20).slice(start));
           legend.appendChild(swatch("var(--s1)", false));
           var t20 = el("span", { marginRight: "8px" });
           txt(t20, "20-day average " + (v20 === null ? "" : "$" + v20.toFixed(2)));
           legend.appendChild(t20);
         }
-        if (q.six.a50) {
+        if (q[key].a50) {
           var v50 = latest(SixMath.average(all, 50).slice(start));
           legend.appendChild(swatch("var(--s2)", true));
           var t50 = el("span");
@@ -162,12 +182,12 @@
       }
       root.appendChild(legend);
       var lines = [];
-      if (!q.six.compare) {
-        if (q.six.a20) lines.push({ values: SixMath.average(all, 20).slice(start), color: "var(--s1)", dash: "2 3" });
-        if (q.six.a50) lines.push({ values: SixMath.average(all, 50).slice(start), color: "var(--s2)", dash: "7 4" });
+      if (!q[key].compare) {
+        if (q[key].a20) lines.push({ values: SixMath.average(all, 20).slice(start), color: "var(--s1)", dash: "2 3" });
+        if (q[key].a50) lines.push({ values: SixMath.average(all, 50).slice(start), color: "var(--s2)", dash: "7 4" });
       }
       var percent = null;
-      if (q.six.compare) {
+      if (q[key].compare) {
         var pairs2 = all.map(function (d) { return [d[0], d[4]]; });
         var dates2 = days.map(function (d) { return d[0]; });
         percent = [{ values: SixMath.percentFrom(pairs2, dates2), color: "var(--ink)", dash: "", width: 2.5 }];
@@ -176,19 +196,29 @@
         if (cmp2.SCHG) percent.push({ values: SixMath.percentFrom(cmp2.SCHG, dates2), color: "var(--s2)", dash: "6 4", width: 1.8 });
       }
       var markers = [];
-      for (var bi = 0; bi < six.big.length; bi++) {
-        var bd = six.big[bi];
+      var bigData = (opts && opts.month) ? six.month.big : six.big;
+      for (var bi = 0; bi < bigData.length; bi++) {
+        var bd = bigData[bi];
         if (dateSet[bd.date] !== undefined) markers.push({ i: dateSet[bd.date], n: bi + 1, up: bd.pct >= 0 });
       }
-      var pickIdx = q.six.picks.map(function (p) { return dateSet[p]; });
+      var pickIdx = q[key].picks.map(function (p) { return dateSet[p]; });
+      var labels = null;   // the month version dates each week along the bottom
+      if (opts && opts.month) {
+        labels = [];
+        for (var li = 0; li < days.length; li++) {
+          var weekday = new Date(days[li][0] + "T12:00:00Z").getUTCDay();
+          var prevDay = li ? new Date(days[li - 1][0] + "T12:00:00Z").getUTCDay() : 6;
+          if (weekday < prevDay) labels.push({ i: li, text: dayLabel(days[li][0]) });
+        }
+      }
       var chart = SixChart.draw({
-        days: days, width: cw, mode: q.six.mode, lines: lines, percent: percent,
-        markers: markers, picks: pickIdx, selected: q.six.selected,
-        onMarker: function (n) { q.six.selected = q.six.selected === n ? null : n; q.six.openId = null; render(); },
+        days: days, width: cw, mode: q[key].mode, lines: lines, percent: percent,
+        markers: markers, picks: pickIdx, selected: q[key].selected, labels: labels,
+        onMarker: function (n) { q[key].selected = q[key].selected === n ? null : n; q[key].openId = null; render(); },
         onPick: function (i) {
           var date = days[i][0];
-          if (q.six.picks.length >= 2) q.six.picks = [date];
-          else if (q.six.picks.indexOf(date) === -1) q.six.picks.push(date);
+          if (q[key].picks.length >= 2) q[key].picks = [date];
+          else if (q[key].picks.indexOf(date) === -1) q[key].picks.push(date);
           render();
         },
         onHover: function (i) { readout.textContent = i === null ? defaultText() : dayText(start + i); }
@@ -197,14 +227,14 @@
       chartWrap.appendChild(chart);
       root.appendChild(chartWrap);
       readout.textContent = defaultText();
-      if (q.six.picks.length === 2) {
-        var ia = dateSet[q.six.picks[0]];
-        var ib = dateSet[q.six.picks[1]];
+      if (q[key].picks.length === 2) {
+        var ia = dateSet[q[key].picks[0]];
+        var ib = dateSet[q[key].picks[1]];
         var b = SixMath.between(days, ia, ib);
         txt(readout, dayLabel(b.from) + " to " + dayLabel(b.to) + ": " + (b.pct >= 0 ? "up " : "down ") + Math.abs(b.pct).toFixed(1) + "% (" + (b.amount >= 0 ? "+" : "") + "$" + Math.abs(b.amount).toFixed(2) + ") over " + b.sessions + " trading days");
         var clr = el("button", { minHeight: "44px" }, { type: "button" });
         txt(clr, "Clear");
-        clr.addEventListener("click", function () { q.six.picks = []; render(); });
+        clr.addEventListener("click", function () { q[key].picks = []; render(); });
         readout.appendChild(clr);
       }
       root.appendChild(readout);
@@ -232,21 +262,32 @@
       stats.appendChild(stat("Shares traded in view", shares(vol)));
       root.appendChild(stats);
       var monthsWrap = el("div", { marginTop: "12px" });
-      monthsWrap.appendChild(SixPanels.months(SixMath.monthChanges(all, 6)));
+      if (opts && opts.month) {
+        monthsWrap.appendChild(SixPanels.months(SixMath.weekChanges(all, 5), {
+          title: "Week by week (week starting)",
+          name: function (item) { return dayLabel(item.week); }
+        }));
+      } else {
+        monthsWrap.appendChild(SixPanels.months(SixMath.monthChanges(all, 6)));
+      }
       root.appendChild(monthsWrap);
       var bigWrap = el("div", { marginTop: "12px" });
-      bigWrap.appendChild(SixPanels.bigDays({
-        sym: q.sym, big: six.big, selected: q.six.selected, openId: q.six.openId,
-        onSelect: function (n) { q.six.selected = q.six.selected === n ? null : n; q.six.openId = null; render(); },
-        onOpen: function (id) { q.six.openId = id; render(); }
-      }));
+      var bigDaysOpts = {
+        sym: q.sym, big: bigData, selected: q[key].selected, openId: q[key].openId,
+        onSelect: function (n) { q[key].selected = q[key].selected === n ? null : n; q[key].openId = null; render(); },
+        onOpen: function (id) { q[key].openId = id; render(); }
+      };
+      if (opts && opts.month) {
+        bigDaysOpts.title = "Biggest days this month";
+      }
+      bigWrap.appendChild(SixPanels.bigDays(bigDaysOpts));
       root.appendChild(bigWrap);
       var note = el("div", { fontSize: "12px", color: "var(--muted)", marginTop: "12px" }, { class: "fk-note" });
       txt(note, "Daily prices for regular trading hours, about 15 minutes behind, so the last day can differ a little from the price at the top. Averages use closing prices.");
       root.appendChild(note);
-      q.sixEl = root;
-      q.sixData = six;
-      q.sixWidth = width;
+      q[key + "El"] = root;
+      q[key + "Data"] = six;
+      q[key + "Width"] = width;
       return root;
     }
     render();

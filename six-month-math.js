@@ -47,6 +47,33 @@
       return changes.slice(start);
     },
 
+    weekChanges: function (days, count) {
+      const weeks = [];
+      for (let i = 0; i < days.length; i++) {
+        const dateStr = days[i][0];
+        const d = new Date(dateStr + "T12:00:00Z");
+        const day = d.getUTCDay();
+        const diff = day === 0 ? -6 : 1 - day;
+        d.setUTCDate(d.getUTCDate() + diff);
+        const year = d.getUTCFullYear();
+        const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+        const dayOfMonth = String(d.getUTCDate()).padStart(2, "0");
+        const weekKey = year + "-" + month + "-" + dayOfMonth;
+        if (weeks.length === 0 || weeks[weeks.length - 1].week !== weekKey) {
+          weeks.push({ week: weekKey, lastClose: days[i][4] });
+        } else {
+          weeks[weeks.length - 1].lastClose = days[i][4];
+        }
+      }
+      const changes = [];
+      for (let i = 1; i < weeks.length; i++) {
+        const pct = (weeks[i].lastClose / weeks[i - 1].lastClose - 1) * 100;
+        changes.push({ week: weeks[i].week, pct: pct });
+      }
+      const start = Math.max(0, changes.length - count);
+      return changes.slice(start);
+    },
+
     percentFrom: function (pairs, dates) {
       const values = new Array(dates.length);
       let p = 0;

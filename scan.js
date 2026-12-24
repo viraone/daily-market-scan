@@ -987,6 +987,10 @@
     zoomOpts.forEach((z, i) => zseg.append(h("button", { type: "button", text: z[0], "aria-pressed": String(i === zi), onclick: () => {
       q.zoom[q.range] = i; q.fromRight = 0; q.hover = null; redraw();
     } })));
+    if (q.range === "m6" && window.SixMonth && q.hist && q.hist.six) {
+      try { return [top, window.SixMonth.view(q, q.hist.six, width)]; }
+      catch (e) { console.warn("6-month view:", e); }     // the hourly chart below still works
+    }
     const cur = series[q.range];
     if (!cur || !cur.points || cur.points.length < 2) {
       const msg = q.range === "m6"
@@ -1502,8 +1506,10 @@
               h("div", { style: "height:100%;border-radius:2px;background:var(--up);width:" + (typeof maxW === "number" && maxW > 0 ? (item.weightPct / maxW * 100).toFixed(1) : "0") + "%" }))))),
         h("div", { style: "font-size:10.5px;color:var(--muted);margin-top:10px;border-top:1px solid var(--border);padding-top:7px", text: "stockanalysis.com · fetched " + (S.semiHoldings.builtAt || "").slice(0, 10) })));
     }
+    q.el.style.minHeight = q.el.offsetHeight + "px";      // the card is redrawn every second: keep the page from jumping meanwhile
     q.el.replaceChildren(...kids);
     if (chart) chart.redraw();
+    q.el.style.minHeight = "";
   }
   /* ---- Real-time overlay. LIVE_URL is the Cloudflare Worker in worker/ (it holds the Alpaca key; the page never sees it).
      Every second it gives each stock's newest IEX trade; when that is newer than the published file's last trade, it replaces

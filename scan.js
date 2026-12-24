@@ -893,6 +893,9 @@
   };
   const FLKR_TZ = "America/Los_Angeles";
   const FLKR_WD = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+  const FK_HOLIDAYS = new Set(["2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25","2027-01-01","2027-01-18","2027-02-15","2027-03-26","2027-05-31","2027-06-18","2027-07-05","2027-09-06","2027-11-25","2027-12-24","2028-01-17","2028-02-21","2028-04-14","2028-05-29","2028-06-19","2028-07-04","2028-09-04","2028-11-23","2028-12-25"]);
+  const FK_EARLY = new Set(["2026-11-27","2026-12-24","2027-11-26","2028-07-03","2028-11-24"]);
+  const fkNextDay = (y, m, d) => new Date(Date.UTC(+y, +m - 1, +d + 1)).toISOString().slice(0, 10);
   const FK_DT = new Intl.DateTimeFormat("en-US", { timeZone: FLKR_TZ, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   const FK_MONTH = new Intl.DateTimeFormat("en-US", { timeZone: FLKR_TZ, month: "short" });
   const FK_DAYNUM = new Intl.DateTimeFormat("en-US", { timeZone: FLKR_TZ, day: "numeric" });
@@ -938,6 +941,10 @@
   function flkrSession(sec) {
     const p = flkrParts(sec), wd = FLKR_WD[p.weekday] == null ? 0 : FLKR_WD[p.weekday];
     const mins = (+p.hour) * 60 + (+p.minute) + (+p.second) / 60;
+    const date = p.year + "-" + p.month + "-" + p.day;
+    if (FK_HOLIDAYS.has(date) && mins < 1020) return "Closed for the holiday";
+    if (mins >= 1020 && FK_HOLIDAYS.has(fkNextDay(p.year, p.month, p.day))) return "Closed for the holiday";
+    if (FK_EARLY.has(date)) return mins < 60 ? "Overnight" : mins < 390 ? "Premarket" : mins < 600 ? "Market open" : mins < 840 ? "After hours" : "Closed for the holiday";
     if (wd <= 3) {
       if (mins < 60) return "Overnight";
       if (mins < 390) return "Premarket";
@@ -1101,6 +1108,11 @@
         else if (wd === 4) segs = [[0, 60, "overnight", .07], [60, 390, "pre", .035], [390, 780, "open", 0], [780, 1020, "after", .035], [1020, 1440, "weekend", .11]];
         else if (wd === 5) segs = [[0, 1440, "weekend", .11]];
         else segs = [[0, 1020, "weekend", .11], [1020, 1440, "overnight", .07]];
+        const date = yy + "-" + String(mm).padStart(2, "0") + "-" + String(dd).padStart(2, "0");
+        const nextHoliday = FK_HOLIDAYS.has(fkNextDay(yy, mm, dd));
+        if (FK_HOLIDAYS.has(date)) segs = [[0, 1020, "weekend", .11], nextHoliday || wd >= 4 ? [1020, 1440, "weekend", .11] : [1020, 1440, "overnight", .07]];
+        else if (FK_EARLY.has(date)) segs = [[0, 60, "overnight", .07], [60, 390, "pre", .035], [390, 600, "open", 0], [600, 840, "after", .035], [840, 1440, "weekend", .11]];
+        else if (nextHoliday && wd <= 4) segs = segs.slice(0, -1).concat([[1020, 1440, "weekend", .11]]);
         for (const s of segs) {
           if (!s[3] || (onlyWeekend && s[2] !== "weekend")) continue;
           const ta = s[0] === 0 ? dA : flkrLocalEpoch(yy, mm, dd, Math.floor(s[0] / 60), s[0] % 60);

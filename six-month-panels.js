@@ -81,8 +81,9 @@
   function bigDays(o) {
     var wrap = el("div");
     var h = el("h3", { fontSize: "12px", color: "var(--ink2)", margin: "0 0 6px" });
-    txt(h, "Biggest days");
+    txt(h, o.title || "Biggest days");
     wrap.appendChild(h);
+    var dayNameFn = o.dayName || dayLabel;
     var grid = el("div", {
       display: "grid",
       gridTemplateColumns: "repeat(auto-fit, minmax(80px, 1fr))",
@@ -104,7 +105,7 @@
         border: sel ? "2px solid var(--ink2)" : "1px solid var(--border)"
       }, { type: "button", "aria-pressed": sel ? "true" : "false" });
       var top = el("div");
-      txt(top, n + " · " + dayLabel(d.date));
+      txt(top, n + " · " + dayNameFn(d.date));
       btn.appendChild(top);
       var val = el("div", { color: pctColor(d.pct) });
       txt(val, pctText(d.pct));
@@ -130,9 +131,12 @@
       color: "var(--ink)"
     });
     var first = el("div", { fontSize: "13px", margin: "0" });
-    var line = dayLabel(day.date) + ": " + (day.pct >= 0 ? "up " : "down ") + Math.abs(day.pct).toFixed(1) + "%";
+    var line = dayNameFn(day.date) + ": " + (day.pct >= 0 ? "up " : "down ") + Math.abs(day.pct).toFixed(1) + "%";
     if (day.volx !== null && day.volx !== undefined) {
       line += ", with " + day.volx + " times the usual shares traded";
+    }
+    if (typeof day.note === "string") {
+      line += " (" + day.note + ")";
     }
     txt(first, line);
     box.appendChild(first);

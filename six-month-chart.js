@@ -3,6 +3,7 @@
 
   const SVG_NS = "http://www.w3.org/2000/svg";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  let clipCounter = 0;
 
   function el(tag, attrs) {
     const e = document.createElementNS(SVG_NS, tag);
@@ -27,12 +28,13 @@
     const volBottom = 240;
     const monthY = 256;
 
+    const ariaLabel = o.ariaLabel || ("Daily prices for the last " + days.length + " trading days");
     const svg = el("svg", {
       width: width,
       height: H,
       viewBox: "0 0 " + width + " " + H,
       role: "img",
-      "aria-label": "Daily prices for the last " + days.length + " trading days",
+      "aria-label": ariaLabel,
       style: "display:block;max-width:100%;height:auto;touch-action:manipulation;cursor:crosshair"
     });
 
@@ -82,6 +84,11 @@
       yMax = mx;
     }
 
+    if (!isPercent && o.ref) {
+      if (o.ref.value < yMin) yMin = o.ref.value;
+      if (o.ref.value > yMax) yMax = o.ref.value;
+    }
+
     if (yMax === yMin) {
       yMin -= 1;
       yMax += 1;
@@ -124,6 +131,34 @@
       }));
     }
 
+    // Shade rects behind price
+    if (o.shade) {
+      let runStart = -1;
+      for (let i = 0; i < days.length; i++) {
+        if (o.shade[i]) {
+          if (runStart === -1) runStart = i;
+        } else {
+          if (runStart !== -1) {
+            const rx = x(runStart) - slot / 2;
+            const rw = (i - runStart) * slot;
+            svg.appendChild(el("rect", {
+              x: rx, y: top, width: rw, height: volBottom - top,
+              fill: "var(--wash)"
+            }));
+            runStart = -1;
+          }
+        }
+      }
+      if (runStart !== -1) {
+        const rx = x(runStart) - slot / 2;
+        const rw = (days.length - runStart) * slot;
+        svg.appendChild(el("rect", {
+          x: rx, y: top, width: rw, height: volBottom - top,
+          fill: "var(--wash)"
+        }));
+      }
+    }
+
     // Picks rect behind price
     const picks = o.picks || [];
     if (picks.length === 2) {
@@ -163,15 +198,48 @@
       }
     } else if (o.mode === "line") {
       let d = "";
+      let started = false;
       for (let i = 0; i < days.length; i++) {
+        const v = days[i][4];
+        if (v === null || v === undefined) {
+          started = false;
+          continue;
+        }
         const px = x(i);
-        const py = y(days[i][4]);
-        if (i === 0) d += "M" + px + " " + py;
-        else d += " L" + px + " " + py;
+        const py = y(v);
+        if (!started) {
+          d += "M" + px + " " + py;
+          started = true;
+        } else {
+          d += " L" + px + " " + py;
+        }
       }
-      svg.appendChild(el("path", {
-        d: d, stroke: "var(--ink)", "stroke-width": 2, fill: "none"
-      }));
+      const lineColor = o.lineColor || "var(--ink)";
+      if (o.ref) {
+        const refY = y(o.ref.value);
+        const idUp = "clip-up-" + (++clipCounter);
+        const idDown = "clip-down-" + (++clipCounter);
+        const defs = el("defs");
+        const cpUp = el("clipPath", { id: idUp });
+        cpUp.appendChild(el("rect", { x: 0, y: 0, width: width, height: refY }));
+        defs.appendChild(cpUp);
+        const cpDown = el("clipPath", { id: idDown });
+        cpDown.appendChild(el("rect", { x: 0, y: refY, width: width, height: H - refY }));
+        defs.appendChild(cpDown);
+        svg.appendChild(defs);
+        svg.appendChild(el("path", {
+          d: d, stroke: "var(--up,#178a3a)", "stroke-width": 2, fill: "none",
+          "clip-path": "url(#" + idUp + ")"
+        }));
+        svg.appendChild(el("path", {
+          d: d, stroke: "var(--down,#c0392b)", "stroke-width": 2, fill: "none",
+          "clip-path": "url(#" + idDown + ")"
+        }));
+      } else {
+        svg.appendChild(el("path", {
+          d: d, stroke: lineColor, "stroke-width": 2, fill: "none"
+        }));
+      }
     } else {
       // candles
       for (let i = 0; i < days.length; i++) {
@@ -240,25 +308,57 @@
       }));
     }
 
-    // Month labels
-    let prevMonth = null;
-    for (let i = 0; i < days.length; i++) {
-      const dateStr = days[i][0];
-      const month = dateStr.substring(5, 7);
-      if (prevMonth !== null && month !== prevMonth) {
-        const px = x(i);
-        svg.appendChild(el("line", {
-          x1: px, y1: top, x2: px, y2: volBottom,
-          stroke: "var(--grid)", "stroke-width": 1
-        }));
+    // Labels
+    if (o.labels) {
+      for (const lbl of o.labels) {
+        const px = x(lbl.i) - slot / 2;
+        if (lbl.i !== 0) {
+          svg.appendChild(el("line", {
+            x1: px, y1: top, x2: px, y2: volBottom,
+            stroke: "var(--grid)", "stroke-width": 1
+          }));
+        }
         const t = el("text", {
           x: px, y: monthY, "font-size": 11, fill: "var(--muted)",
-          "text-anchor": "middle"
+          "text-anchor": "start"
         });
-        t.textContent = MONTHS[parseInt(month, 10) - 1];
+        t.textContent = lbl.text;
         svg.appendChild(t);
       }
-      prevMonth = month;
+    } else {
+      let prevMonth = null;
+      for (let i = 0; i < days.length; i++) {
+        const dateStr = days[i][0];
+        const month = dateStr.substring(5, 7);
+        if (prevMonth !== null && month !== prevMonth) {
+          const px = x(i);
+          svg.appendChild(el("line", {
+            x1: px, y1: top, x2: px, y2: volBottom,
+            stroke: "var(--grid)", "stroke-width": 1
+          }));
+          const t = el("text", {
+            x: px, y: monthY, "font-size": 11, fill: "var(--muted)",
+            "text-anchor": "middle"
+          });
+          t.textContent = MONTHS[parseInt(month, 10) - 1];
+          svg.appendChild(t);
+        }
+        prevMonth = month;
+      }
+    }
+
+    // Ref line
+    if (!isPercent && o.ref) {
+      const refY = y(o.ref.value);
+      svg.appendChild(el("line", {
+        x1: 4, y1: refY, x2: width - gutter, y2: refY,
+        stroke: "var(--muted)", "stroke-dasharray": "4 4", "stroke-width": 1
+      }));
+      const rt = el("text", {
+        x: 4, y: refY - 4, "font-size": 11, fill: "var(--muted)"
+      });
+      rt.textContent = o.ref.label;
+      svg.appendChild(rt);
     }
 
     // Picks lines

@@ -612,6 +612,37 @@
 #tab-news .nm-dayof-tag-buy { color: var(--up); }
 #tab-news .nm-dayof-tag-watch { color: var(--ink2); }
 #tab-news .nm-dayof-tag-pass { color: var(--muted); }
+#tab-news .nm-dayof-odds { margin-top: 5px; font-size: 12.5px; color: var(--ink2); }
+#tab-news .nm-scoreboard { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+#tab-news .nm-scoreboard h4 { margin: 0 0 4px; font-size: 16px; }
+#tab-news .nm-scoreboard-top { margin: 6px 0 3px; font-weight: 600; font-size: 13px; }
+#tab-news .nm-scorewrap { overflow-x: auto; }
+#tab-news .nm-scoretable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+#tab-news .nm-scoretable th, #tab-news .nm-scoretable td { padding: 4px 7px; border-bottom: 1px solid var(--border); text-align: left; }
+#tab-news .nm-scoretable .n { text-align: right; font-variant-numeric: tabular-nums; }
+#tab-news .nm-scorenote { margin-top: 6px; }
+#tab-news .nm-alertcenter, #tab-news .nm-sizer { margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+#tab-news .nm-alertcenter h4, #tab-news .nm-sizer-h { margin: 0 0 4px; font-size: 15px; }
+#tab-news .nm-sizer-in, #tab-news .nm-alert-row, #tab-news .nm-journal-ctl, #tab-news .nm-digest-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; }
+#tab-news .nm-sizer-in label { display: inline-flex; align-items: center; gap: 5px; }
+#tab-news .nm-sizer-in input, #tab-news .nm-alertcenter input[type=number], #tab-news .nm-replay-ctl select,
+#tab-news .nm-journal-ctl input, #tab-news .nm-digest-ctl input { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; height: 44px; width: 85px; }
+#tab-news .nm-journal-ctl input[type=text] { width: 180px; }
+#tab-news .nm-sizer-out, #tab-news .nm-alert-status, #tab-news .nm-replay-out, #tab-news .nm-journal-status { margin-top: 5px; font-size: 13px; font-weight: 600; line-height: 1.5; }
+#tab-news .nm-alert-btn { min-height: 44px; display: inline-flex; align-items: center; font: inherit; font-size: 12.5px; color: var(--ink); background: var(--wash); border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; cursor: pointer; text-decoration: none; }
+#tab-news .nm-alert-row label { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 12.5px; }
+#tab-news .nm-alert-quiet input { width: 55px; }
+#tab-news .nm-replaybox, #tab-news .nm-digestbox, #tab-news .nm-journalbox { margin-top: 12px; }
+#tab-news .nm-replaybox > summary, #tab-news .nm-digestbox > summary, #tab-news .nm-journalbox > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 13px; }
+#tab-news .nm-replay-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#tab-news .nm-replay-ctl select { width: auto; max-width: 100%; }
+#tab-news .nm-replay-ctl input[type=range] { flex: 1 1 180px; min-height: 44px; }
+#tab-news .nm-replay-chart svg { display: block; width: 100%; max-width: 560px; height: auto; margin-top: 4px; }
+#tab-news .nm-digest-text { width: 100%; min-height: 120px; margin-top: 6px; font: inherit; font-size: 12.5px; line-height: 1.45; color: var(--ink); background: var(--wash); border: 1px solid var(--border); border-radius: 7px; padding: 8px; white-space: pre-wrap; }
+#tab-news .nm-journal-row { font-size: 13px; line-height: 1.5; padding: 4px 0; border-bottom: 1px solid var(--border); }
+#tab-news .nm-riskstrip { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 4px; font-size: 12px; color: var(--ink2); }
+#tab-news .nm-riskitem b { color: var(--ink); }
+#tab-news .nm-riskmissing { color: var(--muted); }
 #tab-news .nm-mwatch { margin: 0 0 12px; padding: 10px 12px; border: 1px dashed var(--ink); border-radius: 10px; background: var(--surface); }
 #tab-news .nm-mwatch-h { margin: 0 0 3px; font-size: 15px; }
 #tab-news .nm-mwatch-plan { margin: 0 0 5px; font-size: 13px; line-height: 1.45; }
@@ -2023,7 +2054,180 @@
   function dayOfEvidence(jumps) {
     const list = jumps || [];
     const bought = list.filter(j => dayOfVerdict(j).call === "buy").length;
-    return bought + " of " + list.length + " jumps passed all " + DAYOF_CHECKS.length + " checks — a new rule, not backtested.";
+    return bought + " of " + list.length + " jumps passed all " + DAYOF_CHECKS.length + " checks — a new rule, with its walk-forward record below.";
+  }
+
+  // Score a past call forward: enter at the next session's open, then exit at the first touch of
+  // that day's stop or target (same levels the plan used), otherwise at the next session's close.
+  // If a single 5-minute bar touches both, it is counted as a stop (the conservative reading).
+  function dayOfOutcome(j) {
+    const e = dayOfEntry(j);
+    const n = j && j.next;
+    if (!e || !n || !n.chart || !Array.isArray(n.chart.pts)) return null;
+    const start = etTime(n.day, 9, 30), end = etTime(n.day, 16, 0);
+    const bars = n.chart.pts.filter(p => p[0] >= start && p[0] < end);
+    if (!bars.length) return null;
+    const entry = n.open != null ? n.open : bars[0][1];
+    if (!(entry > 0)) return null;
+    const risk = entry - e.stop;
+    if (!(risk > 0)) return { status: "stop", entry: entry, exit: entry, r: null, pct: 0 };
+    let status = "time", exit = bars[bars.length - 1][4];
+    if (entry <= e.stop) {
+      status = "stop"; exit = entry;
+    } else if (entry >= e.target) {
+      status = "target"; exit = entry;
+    } else {
+      for (const b of bars) {
+        const hitStop = b[3] <= e.stop, hitTarget = b[2] >= e.target;
+        if (hitStop) { status = "stop"; exit = Math.min(e.stop, b[1]); break; }
+        if (hitTarget) { status = "target"; exit = e.target; break; }
+      }
+    }
+    return {
+      status: status, entry: entry, exit: exit,
+      r: (exit - entry) / risk,
+      pct: exit / entry - 1
+    };
+  }
+
+  function dayOfScorecard(jumps) {
+    const list = jumps || [];
+    const groups = new Map();
+    let resolved = 0, targetHits = 0, stopHits = 0, timeStops = 0, wins = 0, sumR = 0, nR = 0, worstR = null;
+    for (const j of list) {
+      const score = dayOfVerdict(j).score;
+      let g = groups.get(score);
+      if (!g) {
+        g = { score: score, calls: 0, resolved: 0, targetHits: 0, stopHits: 0, timeStops: 0, wins: 0, sumR: 0, nR: 0, worstR: null };
+        groups.set(score, g);
+      }
+      g.calls++;
+      const o = dayOfOutcome(j);
+      if (!o) continue;
+      resolved++; g.resolved++;
+      if (o.status === "target") { targetHits++; g.targetHits++; }
+      else if (o.status === "stop") { stopHits++; g.stopHits++; }
+      else { timeStops++; g.timeStops++; }
+      if (o.r > 0) { wins++; g.wins++; }
+      if (o.r != null) {
+        sumR += o.r; nR++; g.sumR += o.r; g.nR++;
+        if (worstR == null || o.r < worstR) worstR = o.r;
+        if (g.worstR == null || o.r < g.worstR) g.worstR = o.r;
+      }
+    }
+    const byScore = Array.from(groups.values()).sort((a, b) => b.score - a.score).map(g => ({
+      score: g.score, calls: g.calls, resolved: g.resolved,
+      targetHits: g.targetHits, stopHits: g.stopHits, timeStops: g.timeStops,
+      wins: g.wins, winRate: g.resolved ? g.wins / g.resolved : null,
+      avgR: g.nR ? g.sumR / g.nR : null, worstR: g.worstR
+    }));
+    return {
+      calls: list.length, resolved: resolved, waiting: list.length - resolved,
+      targetHits: targetHits, stopHits: stopHits, timeStops: timeStops,
+      wins: wins, winRate: resolved ? wins / resolved : null,
+      avgR: nR ? sumR / nR : null, worstR: worstR, byScore: byScore
+    };
+  }
+
+  function wilsonInterval(k, n) {
+    if (!n) return [0, 1];
+    const z = 1.96, p = k / n, z2 = z * z, den = 1 + z2 / n;
+    const centre = (p + z2 / (2 * n)) / den;
+    const half = z * Math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / den;
+    return [Math.max(0, centre - half), Math.min(1, centre + half)];
+  }
+
+  // Historical base rate for "a similar headline moved 5% or more in 4 hours". Only rows from
+  // earlier days are used (date split); the interval is a Wilson 95% interval.
+  function dayOfOdds(j, rows) {
+    const prior = (rows || []).filter(r => r && r.day && r.day < j.day);
+    if (!prior.length || j.strength == null) return null;
+    let pool = prior.filter(r => r.strength === j.strength && r.event === j.event);
+    let basis = "same model score and news type";
+    if (pool.length < 30) {
+      pool = prior.filter(r => r.strength === j.strength);
+      basis = "same model score";
+    }
+    if (!pool.length) return null;
+    const n = pool.length, k = pool.filter(r => r.moved).length;
+    const ci = wilsonInterval(k, n);
+    return { n: n, k: k, rate: k / n, lo: ci[0], hi: ci[1], basis: basis };
+  }
+
+  // Max whole shares so a stop-out costs no more than riskPct of the account.
+  function dayOfSize(account, riskPct, entry, stop, target) {
+    const a = Number(account), r = Number(riskPct), e = Number(entry), s = Number(stop);
+    if (!(a > 0) || !(r > 0) || !(e > 0) || !(s > 0) || s >= e) return null;
+    const budget = a * r / 100;
+    const riskPerShare = e - s;
+    const shares = Math.max(0, Math.min(Math.floor(budget / riskPerShare), Math.floor(a / e)));
+    const atRisk = shares * riskPerShare;
+    return {
+      shares: shares, budget: budget, cost: shares * e, atRisk: atRisk,
+      riskPerShare: riskPerShare, rMultiple: target != null ? (target - e) / riskPerShare : null,
+      reward: target != null ? shares * (target - e) : null
+    };
+  }
+
+  const DAYOF_ALERT_KEY = "nm-dayof-alerts";
+  function dayOfAlertPrefs() {
+    const p = { on: false, quietStart: 22, quietEnd: 7,
+      states: { zone: true, breakout: true, stop: true, target: true, chase: false } };
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(DAYOF_ALERT_KEY) || "null");
+      if (saved && typeof saved === "object") {
+        p.on = !!saved.on;
+        if (Number.isFinite(Number(saved.quietStart))) p.quietStart = Number(saved.quietStart);
+        if (Number.isFinite(Number(saved.quietEnd))) p.quietEnd = Number(saved.quietEnd);
+        for (const key of Object.keys(p.states)) if (saved.states && typeof saved.states[key] === "boolean") p.states[key] = saved.states[key];
+      }
+    } catch (err) {}
+    return p;
+  }
+  function dayOfSaveAlerts(p) {
+    try { window.localStorage.setItem(DAYOF_ALERT_KEY, JSON.stringify(p)); } catch (err) {}
+  }
+  function dayOfQuiet(p, now) {
+    if (p.quietStart === p.quietEnd) return false;
+    const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" }).format(now || new Date()));
+    return p.quietStart < p.quietEnd ? hour >= p.quietStart && hour < p.quietEnd : hour >= p.quietStart || hour < p.quietEnd;
+  }
+  function dayOfAlertAllowed(key) {
+    const p = dayOfAlertPrefs();
+    if (!p.on || !p.states[key]) return false;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+    return !dayOfQuiet(p, new Date());
+  }
+  function dayOfMaybeAlert(sym, st, t) {
+    if (!dayOfAlertAllowed(st.key)) return;
+    try {
+      new Notification(sym + " — " + st.label, { body: "Live price " + money(t.p) + " · " + (t.session || ""), tag: "nm-dayof-" + sym });
+    } catch (err) {}
+  }
+
+  function dayOfRelative(j) {
+    const m = j.market;
+    if (!m || !(m.ref > 0) || !Array.isArray(m.pts) || !m.pts.length) return null;
+    const last = m.pts[m.pts.length - 1][1];
+    if (!(last > 0) || j.ref == null || j.dayLast == null || !(j.ref > 0)) return null;
+    const stock = j.dayLast / j.ref - 1, sp = last / m.ref - 1;
+    return { stock: stock, sp: sp, rel: stock - sp };
+  }
+
+  function dayOfRiskStrip(j) {
+    const rel = dayOfRelative(j);
+    const e = dayOfEntry(j);
+    const gap = j.next && j.next.gap != null ? pct(j.next.gap) : "not known yet";
+    const relText = rel ? "stock " + pct(rel.stock) + " vs S&P 500 " + pct(rel.sp) + " that day" : "not in this feed";
+    const invalid = e ? "a close below " + money(e.stop) + " ends the setup" : "no valid stop in this data";
+    return h("div", { class: "nm-riskstrip" },
+      h("span", { class: "nm-riskitem" }, h("b", { text: "Catalyst: " }), eventName(j.event)),
+      h("span", { class: "nm-riskitem" }, h("b", { text: "Relative strength: " }), relText),
+      h("span", { class: "nm-riskitem" }, h("b", { text: "Next-session gap: " }), gap),
+      h("span", { class: "nm-riskitem" }, h("b", { text: "Share-sale headline: " }), j.event === "offering" ? "yes" : "no"),
+      h("span", { class: "nm-riskitem" }, h("b", { text: "Invalidation: " }), invalid),
+      h("span", { class: "nm-riskitem nm-riskmissing", text: "Earnings date, float and short interest are not in this feed." })
+    );
   }
 
   function dayOfTag(j) {
@@ -2109,6 +2313,8 @@
       const key = t.t + "|" + t.p + "|" + (t.src || "") + "|" + st.key;
       if (el.dataset.seen === key) continue;
       el.dataset.seen = key;
+      if (el.dataset.alertState && el.dataset.alertState !== st.key) dayOfMaybeAlert(el.dataset.sym, st, t);
+      el.dataset.alertState = st.key;
       el.className = "nm-mwatch-now nm-mwatch-" + st.key;
       const ms = Date.parse(t.t);
       const at = (Date.now() - ms > 12 * 3600 * 1000) ? when(Math.floor(ms / 1000)) : LIVE_CLOCK.format(new Date(ms)) + " PT";
@@ -2142,9 +2348,10 @@
     );
   }
 
-  function dayOfRow(j, actionable) {
+  function dayOfRow(j, actionable, rows) {
     const v = dayOfVerdict(j);
     const word = v.call === "buy" ? "BUY" : v.call === "watch" ? "WATCH" : "PASS";
+    const odds = dayOfOdds(j, rows);
     const checks = h("ul", { class: "nm-dayof-checks" }, ...DAYOF_CHECKS.map(c => {
       const ok = v.checks[c.key];
       return h("li", { class: ok ? "ok" : "no", "aria-label": (ok ? "Passed: " : "Not passed: ") + c.label },
@@ -2164,6 +2371,10 @@
       ),
       h("div", { class: "sub", text: facts.join(" · ") }),
       v.missing.length ? h("div", { class: "nm-dayof-miss", text: "Missing: " + v.missing.join("; ") + "." }) : null,
+      odds ? h("div", { class: "nm-dayof-odds",
+        text: "Similar setups: " + Math.round(odds.rate * 100) + "% moved 5% or more within 4 hours (n=" +
+          odds.n.toLocaleString("en-US") + "; 95% CI " + Math.round(odds.lo * 100) + "–" + Math.round(odds.hi * 100) +
+          "%). Earlier days only, matched on " + odds.basis + " — a base rate, not a forecast." }) : null,
       v.call === "buy" && actionable ? dayOfPlan(j) : null,
       h("details", { class: "nm-dayof-checksbox" },
         h("summary", { class: "nm-dayof-checkssum", text: "See all checks" }),
@@ -2181,6 +2392,7 @@
 
   function dayOfBoard(data) {
     const jumps = data.jumps || [];
+    const rows = data.rows || [];
     if (!jumps.length) return null;
     const days = Array.from(new Set(jumps.map(j => j.day))).sort().reverse();
     let shownDay = dayOfChosen && days.indexOf(dayOfChosen) >= 0 ? dayOfChosen : days[0];
@@ -2222,7 +2434,13 @@
         isNewest && sessionDay && !watchOpen ? h("p", { class: "sub nm-dayof-pastnote", text: "The live watch for " + longDayLabel(sessionDay) + " has ended." }) : null,
         h("p", { class: "sub nm-dayof-count", text: dayLabel(shownDay) + (isNewest ? "" : " (past — historical)") + " — " + summary }),
         ...watches,
-        h("ol", { class: "nm-dayof-list" }, ...onDay.map(j => dayOfRow(j, isNewest)))
+        topBuy && watchOpen ? dayOfAlertCenter(topBuy, sessionDay) : null,
+        topBuy ? dayOfSizer(topBuy) : null,
+        topBuy ? dayOfJournalBlock(topBuy) : null,
+        h("ol", { class: "nm-dayof-list" }, ...onDay.map(j => dayOfRow(j, isNewest, rows))),
+        dayOfScoreboardBlock(jumps),
+        dayOfReplayBlock(jumps),
+        dayOfDigestBlock(jumps)
       ];
       box.replaceChildren(...parts.filter(Boolean));
       if (watchTimer) clearTimeout(watchTimer);
@@ -2234,6 +2452,294 @@
     }
     draw();
     return box;
+  }
+
+  function dayOfAlertCenter(j, sessionDay) {
+    const p = dayOfAlertPrefs();
+    const status = h("div", { class: "sub nm-alert-status" });
+    const btn = h("button", {
+      type: "button", class: "nm-alert-btn", text: "Turn on browser alerts",
+      onclick: () => {
+        if (typeof Notification === "undefined") { status.textContent = "This browser does not support notifications."; return; }
+        if (Notification.permission === "denied") { status.textContent = "Browser notifications are blocked in this browser."; return; }
+        const apply = permission => {
+          p.on = permission === "granted";
+          dayOfSaveAlerts(p);
+          status.textContent = p.on ? "Browser alerts are ON for " + j.sym + " while this tab is open." :
+            "Notification permission was not granted.";
+        };
+        if (Notification.permission === "granted") apply("granted");
+        else Notification.requestPermission().then(apply);
+      }
+    });
+    const boxes = Object.keys(p.states).map(key => {
+      const cb = h("input", { type: "checkbox", "aria-label": "Alert: " + key });
+      cb.checked = !!p.states[key];
+      cb.addEventListener("change", () => { p.states[key] = cb.checked; dayOfSaveAlerts(p); });
+      return h("label", {}, cb, key === "zone" ? " Entry zone" : key === "breakout" ? " Breakout" : key === "stop" ? " Stop" : key === "target" ? " Target" : " Chase warning");
+    });
+    const qs = h("input", { type: "number", min: "0", max: "23", step: "1", value: String(p.quietStart), "aria-label": "Quiet hours start (Seattle hour)" });
+    const qe = h("input", { type: "number", min: "0", max: "23", step: "1", value: String(p.quietEnd), "aria-label": "Quiet hours end (Seattle hour)" });
+    qs.addEventListener("change", () => { p.quietStart = Number(qs.value) || 0; dayOfSaveAlerts(p); });
+    qe.addEventListener("change", () => { p.quietEnd = Number(qe.value) || 0; dayOfSaveAlerts(p); });
+    if (typeof Notification !== "undefined" && Notification.permission === "granted" && p.on) status.textContent = "Browser alerts are ON for " + j.sym + " while this tab is open.";
+    return h("div", { class: "nm-alertcenter" },
+      h("h4", { text: "Alert center" }),
+      h("p", { class: "sub", text: "Watch list: " + j.sym + " · " + longDayLabel(sessionDay) + ". Browser alerts work while this tab is open." }),
+      h("div", { class: "nm-alert-row" }, btn, ...boxes),
+      h("div", { class: "nm-alert-row nm-alert-quiet" },
+        h("span", { class: "sub", text: "Quiet hours (Seattle):" }), qs, h("span", { class: "sub", text: "to" }), qe
+      ),
+      status
+    );
+  }
+
+  function dayOfSizer(j) {
+    const e = dayOfEntry(j);
+    if (!e) return null;
+    let account = 100, riskPct = 1;
+    try {
+      const a = Number(window.localStorage.getItem("nm-dayof-account"));
+      const r = Number(window.localStorage.getItem("nm-dayof-risk"));
+      if (a > 0) account = a;
+      if (r > 0) riskPct = r;
+    } catch (err) {}
+    const out = h("div", { class: "nm-sizer-out", "aria-live": "polite" });
+    const accountInput = h("input", {
+      type: "number", min: "1", step: "1", value: String(account), "aria-label": "Account size in dollars",
+      oninput: () => {
+        account = Number(accountInput.value) || 0;
+        try { window.localStorage.setItem("nm-dayof-account", String(account)); } catch (err) {}
+        refresh();
+      }
+    });
+    const riskInput = h("input", {
+      type: "number", min: "0.1", max: "100", step: "0.1", value: String(riskPct), "aria-label": "Risk percent of the account",
+      oninput: () => {
+        riskPct = Number(riskInput.value) || 0;
+        try { window.localStorage.setItem("nm-dayof-risk", String(riskPct)); } catch (err) {}
+        refresh();
+      }
+    });
+    function refresh() {
+      const s = dayOfSize(account, riskPct, e.zoneHigh, e.stop, e.target);
+      if (!s) { out.textContent = "Enter an account size and risk % greater than zero."; return; }
+      if (!s.shares) { out.textContent = "0 shares — the risk budget is smaller than one share at this stop."; return; }
+      out.textContent = "At " + money(e.zoneHigh) + " entry and " + money(e.stop) + " stop: up to " + s.shares + " shares · " +
+        money(s.cost) + " cost · $" + s.atRisk.toFixed(2) + " at risk (" + (s.atRisk / account * 100).toFixed(1) + "% of the account) · " +
+        (s.rMultiple == null ? "" : s.rMultiple.toFixed(1) + "R to " + money(e.target)) + ".";
+    }
+    refresh();
+    return h("div", { class: "nm-sizer" },
+      h("h4", { class: "nm-sizer-h", text: "Position-size calculator" }),
+      h("div", { class: "nm-sizer-in" },
+        h("label", {}, "Account $", accountInput),
+        h("label", {}, "Risk %", riskInput)
+      ),
+      out,
+      h("div", { class: "sub", text: "Whole shares only, sized so a stop-out costs no more than the chosen % of the account. This is a calculator, not an order." })
+    );
+  }
+
+  function dayOfScoreboardBlock(jumps) {
+    const s = dayOfScorecard(jumps);
+    if (!s.calls) return null;
+    const fmtR = r => r == null ? "–" : (r > 0 ? "+" : "") + r.toFixed(2) + "R";
+    const seven = s.byScore.find(g => g.score === 7);
+    return h("div", { class: "nm-scoreboard" },
+      h("h4", { text: "Track record — walk-forward" }),
+      h("p", { class: "sub", text: "All calls (BUY, WATCH and PASS) are scored with the same simulated trade: enter at the next session's open, exit at the first touch of its stop or target, otherwise at the close. Fixed levels, no re-fitting." }),
+      h("p", { class: "nm-scoreboard-top", text: "Resolved " + s.resolved + " of " + s.calls + " · win rate " + (s.winRate == null ? "–" : Math.round(s.winRate * 100) + "%") + " (" + s.wins + "/" + s.resolved + " positive exits) · avg " + fmtR(s.avgR) + " · worst " + fmtR(s.worstR) }),
+      h("p", { class: "sub", text: "Target first " + s.targetHits + " · stop first " + s.stopHits + " · time-stop " + s.timeStops + " · waiting " + s.waiting + "." + (seven && seven.calls && !seven.resolved ? (seven.calls === 1 ? " The only 7/7 call is unresolved." : " " + seven.calls + " 7/7 calls are unresolved.") : "") }),
+      h("div", { class: "tablewrap nm-scorewrap" },
+        h("table", { class: "nm-scoretable" },
+          h("thead", {}, h("tr", {},
+            h("th", { text: "Checklist" }), h("th", { class: "n", text: "Calls" }), h("th", { class: "n", text: "Resolved" }),
+            h("th", { class: "n", text: "Win rate" }), h("th", { class: "n", text: "Avg R" }), h("th", { class: "n", text: "T / S / Time" })
+          )),
+          h("tbody", {}, ...s.byScore.map(g => h("tr", {},
+            h("td", { text: g.score + "/7" }),
+            h("td", { class: "n", text: String(g.calls) }),
+            h("td", { class: "n", text: String(g.resolved) }),
+            h("td", { class: "n", text: g.resolved ? g.wins + "/" + g.resolved : "–" }),
+            h("td", { class: "n", text: g.avgR == null ? "–" : fmtR(g.avgR) }),
+            h("td", { class: "n", text: g.resolved ? g.targetHits + "/" + g.stopHits + "/" + g.timeStops : "–" })
+          )))
+        )
+      ),
+      h("p", { class: "sub nm-scorenote", text: "Win = exit above entry. Average R uses 1R = entry minus stop. A same-bar target-and-stop is counted as a stop. Sample too small to prove an edge." })
+    );
+  }
+
+  function dayOfReplay(j) {
+    const e = dayOfEntry(j), n = j.next;
+    if (!e || !n || !n.chart || !Array.isArray(n.chart.pts)) return null;
+    const start = etTime(n.day, 9, 30), end = etTime(n.day, 16, 0);
+    const bars = n.chart.pts.filter(p => p[0] >= start && p[0] < end);
+    if (!bars.length) return null;
+    return { e: e, bars: bars, outcome: dayOfOutcome(j), day: n.day };
+  }
+
+  function dayOfSvg(tag, attrs = {}, ...kids) {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null) continue;
+      if (k === "text") e.textContent = v;
+      else e.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k) e.append(k);
+    return e;
+  }
+
+  function dayOfReplayBlock(jumps) {
+    const items = (jumps || []).filter(j => dayOfReplay(j));
+    if (!items.length) return null;
+    const sel = h("select", { "aria-label": "Past call to replay" });
+    items.forEach((j, i) => sel.append(h("option", { value: String(i), text: j.sym + " · " + dayLabel(j.day) })));
+    const range = h("input", { type: "range", min: "0", max: "0", value: "0", "aria-label": "Step through the next session" });
+    const out = h("div", { class: "nm-replay-out", "aria-live": "polite" });
+    const chart = h("div", { class: "nm-replay-chart" });
+    const fmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+    function paint() {
+      const j = items[Number(sel.value) || 0];
+      const r = dayOfReplay(j);
+      if (!r) return;
+      range.max = String(r.bars.length - 1);
+      const i = Math.max(0, Math.min(r.bars.length - 1, Number(range.value) || 0));
+      range.value = String(i);
+      const b = r.bars[i], st = dayOfWatchState(r.e, b[4]);
+      const endWord = r.outcome.status === "target" ? "target hit" : r.outcome.status === "stop" ? "stop hit" : "time-stop at the close";
+      out.textContent = fmt.format(new Date(b[0] * 1000)) + " ET · $" + b[4].toFixed(2) + " · " + st.label +
+        " · that next session: " + endWord + ".";
+      chart.replaceChildren();
+      const W = 360, H = 150, pad = 8;
+      const vals = r.bars.map(x => x[4]).concat([r.e.zoneLow, r.e.zoneHigh, r.e.trigger, r.e.stop, r.e.target]).filter(v => Number.isFinite(v));
+      const lo = Math.min(...vals) * 0.99, hi = Math.max(...vals) * 1.01;
+      const x = k => pad + k / Math.max(1, r.bars.length - 1) * (W - 2 * pad);
+      const y = v => pad + (hi - v) / (hi - lo) * (H - 2 * pad);
+      const svg = dayOfSvg("svg", { viewBox: "0 0 " + W + " " + H, width: "100%", "aria-label": "Replay of the next session against the entry zone, trigger, stop and target" });
+      svg.append(dayOfSvg("rect", { x: pad, y: y(r.e.zoneHigh), width: W - 2 * pad, height: Math.max(1, y(r.e.zoneLow) - y(r.e.zoneHigh)), fill: "var(--up)", opacity: "0.12" }));
+      svg.append(dayOfSvg("polyline", { points: r.bars.map((p, k) => x(k).toFixed(1) + "," + y(p[4]).toFixed(1)).join(" "), fill: "none", stroke: "var(--ink)", "stroke-width": "1.5" }));
+      for (const [label, value, color] of [["stop", r.e.stop, "var(--down)"], ["trigger", r.e.trigger, "var(--ink2)"], ["target", r.e.target, "var(--up)"]]) {
+        svg.append(dayOfSvg("line", { x1: pad, x2: W - pad, y1: y(value), y2: y(value), stroke: color, "stroke-width": "1", "stroke-dasharray": "4 3" }));
+        svg.append(dayOfSvg("text", { x: W - pad, y: y(value) - 3, "font-size": "10", "text-anchor": "end", fill: color, text: label + " $" + value.toFixed(2) }));
+      }
+      svg.append(dayOfSvg("circle", { cx: x(i), cy: y(r.bars[i][4]), r: "4", fill: "var(--up)" }));
+      chart.append(svg);
+    }
+    sel.addEventListener("change", () => { range.value = "0"; paint(); });
+    range.addEventListener("input", paint);
+    paint();
+    return h("details", { class: "nm-replaybox" },
+      h("summary", { text: "Replay a past call against the plan" }),
+      h("p", { class: "sub", text: "Step through the next session 5 minutes at a time. Shaded band = good entry zone. Dashed lines = stop, trigger and first target." }),
+      h("div", { class: "nm-replay-ctl" }, sel, range),
+      chart, out
+    );
+  }
+
+  function dayOfDigest(jumps) {
+    const list = jumps || [];
+    const days = Array.from(new Set(list.map(j => j.day))).sort().reverse();
+    if (!days.length) return "";
+    const latest = days[0], next = nextTradingDay(latest);
+    const out = [
+      "Daily Market Scan — Day-of buy list",
+      "Newest day: " + dayLabel(latest) + (next ? " · next session: " + longDayLabel(next) : ""),
+      dayOfEvidence(list)
+    ];
+    for (const j of dayOfRanking(list.filter(j => j.day === latest))) {
+      const v = dayOfVerdict(j), e = dayOfEntry(j);
+      let line = v.call.toUpperCase() + " " + j.sym + " — checklist " + v.score + "/" + v.total;
+      if (v.call === "buy" && e) {
+        line += " · good entry " + money(e.zoneLow) + "–" + money(e.zoneHigh) +
+          " · trigger " + money(e.trigger) + " · stop " + money(e.stop) + " · target " + money(e.target);
+      }
+      out.push(line);
+    }
+    const s = dayOfScorecard(list);
+    const rr = x => x == null ? "–" : (x > 0 ? "+" : "") + x.toFixed(2) + "R";
+    out.push("Walk-forward record: " + s.resolved + " of " + s.calls + " resolved · win rate " + (s.winRate == null ? "–" : Math.round(s.winRate * 100) + "%") +
+      " (" + s.wins + "/" + s.resolved + " positive exits)" +
+      " · average " + rr(s.avgR) + " · worst " + rr(s.worstR) + ".");
+    return out.join("\n");
+  }
+
+  function dayOfDigestBlock(jumps) {
+    const text = dayOfDigest(jumps);
+    if (!text) return null;
+    const status = h("span", { class: "sub nm-digest-status" });
+    const ta = h("textarea", { readonly: true, rows: 7, "aria-label": "Morning digest", class: "nm-digest-text" });
+    ta.value = text;
+    ta.textContent = text;
+    const copy = h("button", {
+      type: "button", class: "nm-alert-btn", text: "Copy digest",
+      onclick: () => {
+        const ok = () => { status.textContent = " Copied."; };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, () => { status.textContent = " Could not copy."; });
+        else { ta.select(); status.textContent = " Selected."; }
+      }
+    });
+    const mail = h("a", {
+      class: "nm-alert-btn", href: "mailto:?subject=" + encodeURIComponent("Daily Market Scan — day-of list") + "&body=" + encodeURIComponent(text),
+      text: "Email this digest"
+    });
+    return h("details", { class: "nm-digestbox" },
+      h("summary", { text: "Morning digest & weekly scorecard" }),
+      h("p", { class: "sub", text: "Copy or email the shortlist, levels and walk-forward record. This is a snapshot — nothing is sent automatically." }),
+      h("div", { class: "nm-digest-ctl" }, copy, mail, status),
+      ta
+    );
+  }
+
+  const DAYOF_JOURNAL_KEY = "nm-dayof-journal";
+  function dayOfJournalLoad() {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(DAYOF_JOURNAL_KEY) || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (err) { return []; }
+  }
+  function dayOfJournalSave(list) {
+    try { window.localStorage.setItem(DAYOF_JOURNAL_KEY, JSON.stringify(list.slice(0, 60))); } catch (err) {}
+  }
+  function dayOfJournalBlock(j) {
+    const e = dayOfEntry(j);
+    if (!e) return null;
+    const status = h("div", { class: "sub nm-journal-status" });
+    const listBox = h("div", { class: "nm-journal-list" });
+    const fillInput = h("input", { type: "number", min: "0.01", step: "0.01", value: e.zoneHigh.toFixed(2), "aria-label": "Your fill price" });
+    const sharesInput = h("input", { type: "number", min: "1", step: "1", value: "1", "aria-label": "Your share count" });
+    const noteInput = h("input", { type: "text", placeholder: "Note (optional)", "aria-label": "Trade note" });
+    function draw() {
+      const entries = dayOfJournalLoad().filter(x => x.sym === j.sym && x.day === j.day);
+      listBox.replaceChildren(...(entries.length ? entries.map(x => h("div", { class: "nm-journal-row" },
+        h("b", { text: x.sym }), " · " + x.shares + " shares at " + money(x.fill) +
+          " · " + (x.note ? x.note : "no note") +
+          (x.outcome ? " · outcome: " + x.outcome : "")
+      )) : [h("p", { class: "sub", text: "No trades logged for " + j.sym + " on this day." })]));
+    }
+    const add = h("button", {
+      type: "button", class: "nm-alert-btn", text: "I took this",
+      onclick: () => {
+        const fill = Number(fillInput.value), shares = Number(sharesInput.value);
+        if (!(fill > 0) || !(shares > 0)) { status.textContent = "Enter a positive fill price and share count."; return; }
+        const o = dayOfOutcome(j);
+        const outcome = o ? (o.status === "target" ? "target hit" : o.status === "stop" ? "stop hit" : "time-stop at close") : "waiting for next session";
+        const list = dayOfJournalLoad();
+        list.unshift({ sym: j.sym, day: j.day, fill: fill, shares: shares, note: noteInput.value || "", outcome: outcome, at: Date.now() });
+        dayOfJournalSave(list);
+        noteInput.value = "";
+        status.textContent = "Logged " + j.sym + " — " + shares + " shares at " + money(fill) + ".";
+        draw();
+      }
+    });
+    draw();
+    return h("details", { class: "nm-journalbox" },
+      h("summary", { text: "Trade journal — I took this" }),
+      h("p", { class: "sub", text: "Saved only in this browser. Records your fill, note and the rule's measured outcome — not your actual account P&L." }),
+      h("div", { class: "nm-journal-ctl" }, fillInput, sharesInput, noteInput, add),
+      status, listBox
+    );
   }
 
   function jumpCard(j, byEvent) {
@@ -2251,7 +2757,7 @@
       facts.replaceWith(f);
       facts = f;
     } : null;
-    return h("article", { class: "nm-jump" }, head, body, nextDay(j), jumpHeadlines(j));
+    return h("article", { class: "nm-jump" }, head, dayOfRiskStrip(j), body, nextDay(j), jumpHeadlines(j));
   }
 
   function jumpList(data) {
@@ -2523,5 +3029,5 @@
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, weekBars, weekView, nextDay, dayLabel, longDayLabel, check, load, liveTick, paintLive, paintEntryWatch, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton, DAYOF_CHECKS, dayOfChecks, dayOfVerdict, dayOfRanking, dayOfTag, dayOfBoard, dayOfEntry, dayOfWatchState, nextTradingDay, sessionEndMs, sessionOpenMs, dayOfEvidence };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, weekBars, weekView, nextDay, dayLabel, longDayLabel, check, load, liveTick, paintLive, paintEntryWatch, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton, DAYOF_CHECKS, dayOfChecks, dayOfVerdict, dayOfRanking, dayOfTag, dayOfBoard, dayOfEntry, dayOfWatchState, nextTradingDay, sessionEndMs, sessionOpenMs, dayOfEvidence, dayOfOutcome, dayOfScorecard, wilsonInterval, dayOfOdds, dayOfSize, dayOfRelative, dayOfReplay, dayOfDigest, dayOfAlertPrefs, dayOfAlertAllowed };
 })();

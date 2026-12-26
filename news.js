@@ -2210,7 +2210,7 @@
       const linkNote = topBuy && topBuy.link === "possible"
         ? " " + topBuy.sym + "'s BUY tag comes from this page's seven-check rule, not from the page's link badge: its headline is only a Possible link."
         : "";
-      box.replaceChildren(
+      const parts = [
         h("div", { class: "nm-dayof-head" },
           h("h3", { text: "Day-of buy list" }),
           h("div", { class: "sub", text: "The newest day in this section is " + dayLabel(days[0]) + ". Pick another day to see its list. Older days are historical only." })
@@ -2223,7 +2223,8 @@
         h("p", { class: "sub nm-dayof-count", text: dayLabel(shownDay) + (isNewest ? "" : " (past — historical)") + " — " + summary }),
         ...watches,
         h("ol", { class: "nm-dayof-list" }, ...onDay.map(j => dayOfRow(j, isNewest)))
-      );
+      ];
+      box.replaceChildren(...parts.filter(Boolean));
       if (watchTimer) clearTimeout(watchTimer);
       watchTimer = null;
       if (isNewest && sessionDay) {

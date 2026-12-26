@@ -37,6 +37,8 @@
 
   const DAYNAME = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" });
   function dayLabel(day) { return DAYNAME.format(new Date(etTime(day, 12, 0) * 1000)); }
+  const LONGDAYNAME = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
+  function longDayLabel(day) { return LONGDAYNAME.format(new Date(day + "T12:00:00Z")); }
 
   const LIVE_URL = "https://daily-scan-live.viraone.workers.dev";
   // On the local preview, tools/preview.py proxies the worker at /live to avoid the public site's CORS rule.
@@ -581,6 +583,8 @@
 #tab-news .nm-dayof-days { margin: 12px 0 10px; }
 #tab-news .nm-dayof-days button { min-height: 44px; }
 #tab-news .nm-dayof-rule { margin: 0 0 4px; }
+#tab-news .nm-dayof-evidence { margin: 0 0 4px; color: var(--ink); font-weight: 600; }
+#tab-news .nm-dayof-pastnote { margin: 0 0 4px; color: var(--ink2); font-weight: 600; }
 #tab-news .nm-dayof-count { margin: 0 0 10px; font-weight: 600; color: var(--ink); }
 #tab-news .nm-dayof-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 #tab-news .nm-dayof-row { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
@@ -1949,7 +1953,7 @@
     { key: "after", label: "At least 5% came after the headline, and less than 30% of the jump came before it.", miss: "the move did not come after the headline" },
     { key: "held", label: "The stock kept two-thirds or more of its gain by the close.", miss: "it did not hold its gain to the close" },
     { key: "fresh", label: "The headline was less than 24 hours before the alert.", miss: "the headline is over a day old" },
-    { key: "liquid", label: "At least 100 trades and 20,000 shares at the alert.", miss: "there was too little trading at the alert" },
+    { key: "liquid", label: "At least 100 trades and 20,000 shares on one exchange (IEX) at the alert.", miss: "too few trades or shares on IEX at the alert" },
     { key: "price", label: "The price was $1 or more at the close.", miss: "the price is under $1" }
   ];
 
@@ -1990,14 +1994,35 @@
     });
   }
 
+  function nextTradingDay(day) {
+    const d = new Date(day + "T12:00:00Z");
+    if (!Number.isFinite(d.getTime())) return null;
+    const holidays = (typeof window !== "undefined" && window.SCAN_HOLIDAYS) || new Set();
+    for (let i = 0; i < 14; i++) {
+      d.setUTCDate(d.getUTCDate() + 1);
+      const s = d.toISOString().slice(0, 10);
+      const wd = d.getUTCDay();
+      if (wd !== 0 && wd !== 6 && !holidays.has(s)) return s;
+    }
+    return null;
+  }
+
+  function sessionEndMs(day) {
+    const early = typeof window !== "undefined" && window.SCAN_EARLY_CLOSES;
+    return etTime(day, early && early.has(day) ? 13 : 16, 0) * 1000;
+  }
+
+  function dayOfEvidence(jumps) {
+    const list = jumps || [];
+    const bought = list.filter(j => dayOfVerdict(j).call === "buy").length;
+    return bought + " of " + list.length + " jumps passed all " + DAYOF_CHECKS.length + " checks — a new rule, not backtested.";
+  }
+
   function dayOfTag(j) {
     const v = dayOfVerdict(j);
     const word = v.call === "buy" ? "BUY" : v.call === "watch" ? "WATCH" : "PASS";
-    return h("span", { class: "nm-dayof-tag nm-dayof-tag-" + v.call, text: "Day-of " + word + " · " + v.score + "/" + v.total });
+    return h("span", { class: "nm-dayof-tag nm-dayof-tag-" + v.call, text: "Day-of " + word + " · checklist " + v.score + "/" + v.total });
   }
-
-  const MONDAY_WATCH_DAY = "2026-12-28";
-  const MONDAY_WATCH_LABEL = "Monday, Dec 28";
 
   // Price levels for the next session, all taken from the jump day. The good entry zone runs from the
   // day's volume-weighted average price to its close; the rest are the alert, high, low and a 2:1 target.
@@ -2057,7 +2082,7 @@
       };
       const t = liveTrades[el.dataset.sym];
       if (!t) {
-        const text = liveGot ? "No live price on IEX in the last 6 hours." : "Waiting for Monday's live price. This line updates itself while this tab is open and the market is open.";
+        const text = liveGot ? "No live price on IEX in the last 6 hours." : "Waiting for the next session's live price. This line updates itself while this tab is open and the market is open.";
         if (el.dataset.msg !== text) {
           el.dataset.msg = text;
           el.className = "nm-mwatch-now";
@@ -2082,11 +2107,12 @@
     }
   }
 
-  function dayOfWatchBox(j) {
+  function dayOfWatchBox(j, sessionDay) {
     const e = dayOfEntry(j);
     if (!e) return null;
+    const sessionLook = longDayLabel(sessionDay);
     return h("div", { class: "nm-mwatch" },
-      h("h4", { class: "nm-mwatch-h", text: "Monday watch · " + MONDAY_WATCH_LABEL + " · " + j.sym }),
+      h("h4", { class: "nm-mwatch-h", text: "Next-session watch · " + sessionLook + " · " + j.sym }),
       h("p", { class: "nm-mwatch-plan" },
         h("b", { text: "Good entry " + money(e.zoneLow) + "–" + money(e.zoneHigh) + ". " }),
         "Breakout above " + money(e.trigger) + " · don't chase above " + money(e.chase) + " · stop " + money(e.stop) + " · first target " + money(e.target) + "."
@@ -2096,12 +2122,12 @@
         "data-zone-low": e.zoneLow, "data-zone-high": e.zoneHigh,
         "data-trigger": e.trigger, "data-chase": e.chase,
         "data-stop": e.stop, "data-target": e.target
-      }, "Waiting for Monday's live price…"),
-      h("div", { class: "sub", text: "It checks the live price by itself while this tab is open on " + MONDAY_WATCH_LABEL + ", about every second while you are using the page." })
+      }, "Waiting for the next session's live price…"),
+      h("div", { class: "sub", text: "It checks the live price by itself while this tab is open on " + sessionLook + ", about every second while you are using the page." })
     );
   }
 
-  function dayOfRow(j) {
+  function dayOfRow(j, actionable) {
     const v = dayOfVerdict(j);
     const word = v.call === "buy" ? "BUY" : v.call === "watch" ? "WATCH" : "PASS";
     const checks = h("ul", { class: "nm-dayof-checks" }, ...DAYOF_CHECKS.map(c => {
@@ -2114,17 +2140,17 @@
     if (j.strength != null) facts.push("model score " + j.strength + " of 5");
     if (j.dayLast != null) facts.push("closed " + money(j.dayLast));
     if (j.kept != null) facts.push("kept " + Math.round(j.kept * 100) + "% of the gain");
-    if (j.trades != null) facts.push(j.trades.toLocaleString("en-US") + " trades at the alert");
-    return h("li", { class: "nm-dayof-row nm-dayof-" + v.call },
+    if (j.trades != null) facts.push(j.trades.toLocaleString("en-US") + " IEX trades at the alert");
+    return h("li", { class: "nm-dayof-row nm-dayof-" + v.call + (actionable ? "" : " nm-dayof-past") },
       h("div", { class: "nm-dayof-line" },
         h("span", { class: "nm-dayof-sym", text: j.sym }),
         h("span", { class: "nm-dayof-call", text: word }),
-        h("span", { class: "nm-dayof-score", text: v.score + " of " + v.total + " checks" }),
+        h("span", { class: "nm-dayof-score", text: "checklist " + v.score + "/" + v.total }),
         h("span", { class: "nm-dayof-move " + cls(j.move), text: pct(j.move) })
       ),
       h("div", { class: "sub", text: facts.join(" · ") }),
       v.missing.length ? h("div", { class: "nm-dayof-miss", text: "Missing: " + v.missing.join("; ") + "." }) : null,
-      v.call === "buy" ? dayOfPlan(j) : null,
+      v.call === "buy" && actionable ? dayOfPlan(j) : null,
       checks
     );
   }
@@ -2135,6 +2161,7 @@
     const days = Array.from(new Set(jumps.map(j => j.day))).sort().reverse();
     let shownDay = days[0];
     const box = h("div", { class: "nm-dayof" });
+    let watchTimer = null;
     function draw() {
       const onDay = dayOfRanking(jumps.filter(j => j.day === shownDay));
       const groups = { buy: [], watch: [], pass: [] };
@@ -2143,26 +2170,38 @@
         const word = call === "buy" ? "BUY" : call === "watch" ? "WATCH" : "PASS";
         return word + ": " + (groups[call].length ? groups[call].join(", ") : "none");
       }).join(" · ");
+      const isNewest = shownDay === days[0];
+      const sessionDay = isNewest ? nextTradingDay(days[0]) : null;
+      const watchOpen = !!sessionDay && Date.now() < sessionEndMs(sessionDay);
       const dayButtons = days.map(d => h("button", {
         type: "button",
         "aria-pressed": String(d === shownDay),
         text: dayLabel(d),
         onclick: () => { shownDay = d; draw(); }
       }));
-      const watches = shownDay === days[0]
-        ? onDay.filter(j => dayOfVerdict(j).call === "buy").map(dayOfWatchBox).filter(Boolean)
+      const watches = isNewest && watchOpen
+        ? onDay.filter(j => dayOfVerdict(j).call === "buy").map(j => dayOfWatchBox(j, sessionDay)).filter(Boolean)
         : [];
       box.replaceChildren(
         h("div", { class: "nm-dayof-head" },
           h("h3", { text: "Day-of buy list" }),
-          h("div", { class: "sub", text: "The newest day in this section is " + dayLabel(days[0]) + ". Pick another day to see its list." })
+          h("div", { class: "sub", text: "The newest day in this section is " + dayLabel(days[0]) + ". Pick another day to see its list. Older days are historical only." })
         ),
         h("div", { class: "seg nm-dayof-days", role: "group", "aria-label": "Day of the buy list" }, ...dayButtons),
         h("p", { class: "sub nm-dayof-rule", text: "A BUY is a rule-based idea: it passes all seven checks. WATCH misses one or two; PASS misses more. The rule uses what the page recorded by the close, not a promise about what a stock will do. A price can gap through a stop, and you can lose money." }),
-        h("p", { class: "sub nm-dayof-count", text: dayLabel(shownDay) + " — " + summary }),
+        h("p", { class: "sub nm-dayof-evidence", text: dayOfEvidence(jumps) }),
+        isNewest ? null : h("p", { class: "sub nm-dayof-pastnote", text: "Past day — historical only. Entry levels are not shown." }),
+        isNewest && sessionDay && !watchOpen ? h("p", { class: "sub nm-dayof-pastnote", text: "The live watch for " + longDayLabel(sessionDay) + " has ended." }) : null,
+        h("p", { class: "sub nm-dayof-count", text: dayLabel(shownDay) + (isNewest ? "" : " (past — historical)") + " — " + summary }),
         ...watches,
-        h("ol", { class: "nm-dayof-list" }, ...onDay.map(dayOfRow))
+        h("ol", { class: "nm-dayof-list" }, ...onDay.map(j => dayOfRow(j, isNewest)))
       );
+      if (watchTimer) clearTimeout(watchTimer);
+      watchTimer = null;
+      if (isNewest && sessionDay) {
+        const left = sessionEndMs(sessionDay) - Date.now();
+        if (left > 0) watchTimer = setTimeout(draw, left + 1000);
+      }
     }
     draw();
     return box;
@@ -2455,5 +2494,5 @@
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, weekBars, weekView, nextDay, dayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton, dayOfChecks, dayOfVerdict, dayOfRanking, dayOfTag, dayOfBoard, dayOfEntry, dayOfWatchState };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, weekBars, weekView, nextDay, dayLabel, longDayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton, DAYOF_CHECKS, dayOfChecks, dayOfVerdict, dayOfRanking, dayOfTag, dayOfBoard, dayOfEntry, dayOfWatchState, nextTradingDay, sessionEndMs, dayOfEvidence };
 })();

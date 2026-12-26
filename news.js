@@ -604,6 +604,10 @@
 #tab-news .nm-dayof-checks .nm-dayof-tick { display: inline-block; width: 16px; font-weight: 700; }
 #tab-news .nm-dayof-checks .ok .nm-dayof-tick { color: var(--up); }
 #tab-news .nm-dayof-checks .no { color: var(--muted); }
+#tab-news .nm-dayof-checksbox { margin-top: 6px; }
+#tab-news .nm-dayof-checkssum { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+#tab-news .nm-dayof-checkssum:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+#tab-news .nm-dayof-checksbox .nm-dayof-checks { margin-top: 0; }
 #tab-news .nm-dayof-tag { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; border: 1px solid currentColor; }
 #tab-news .nm-dayof-tag-buy { color: var(--up); }
 #tab-news .nm-dayof-tag-watch { color: var(--ink2); }
@@ -2012,6 +2016,10 @@
     return etTime(day, early && early.has(day) ? 13 : 16, 0) * 1000;
   }
 
+  function sessionOpenMs(day) {
+    return etTime(day, 9, 30) * 1000;
+  }
+
   function dayOfEvidence(jumps) {
     const list = jumps || [];
     const bought = list.filter(j => dayOfVerdict(j).call === "buy").length;
@@ -2073,16 +2081,23 @@
     );
   }
 
-  function paintEntryWatch() {
+  function paintEntryWatch(trades, got) {
+    const source = trades || liveTrades;
+    const hasGot = got === undefined ? liveGot : got;
     for (const el of document.querySelectorAll("#tab-news .nm-mwatch-now")) {
       const e = {
         zoneLow: Number(el.dataset.zoneLow), zoneHigh: Number(el.dataset.zoneHigh),
         trigger: Number(el.dataset.trigger), chase: Number(el.dataset.chase),
         stop: Number(el.dataset.stop), target: Number(el.dataset.target)
       };
-      const t = liveTrades[el.dataset.sym];
+      const t = source[el.dataset.sym];
       if (!t) {
-        const text = liveGot ? "No live price on IEX in the last 6 hours." : "Waiting for the next session's live price. This line updates itself while this tab is open and the market is open.";
+        const day = el.dataset.sessionDay;
+        const text = day && Date.now() < sessionOpenMs(day)
+          ? "Market closed — live watch resumes " + longDayLabel(day) + " at 6:30 AM PT."
+          : hasGot
+            ? "No live price on IEX in the last 6 hours."
+            : "Waiting for the next session's live price. This line updates itself while this tab is open and the market is open.";
         if (el.dataset.msg !== text) {
           el.dataset.msg = text;
           el.className = "nm-mwatch-now";
@@ -2121,7 +2136,7 @@
         class: "nm-mwatch-now", "data-sym": j.sym,
         "data-zone-low": e.zoneLow, "data-zone-high": e.zoneHigh,
         "data-trigger": e.trigger, "data-chase": e.chase,
-        "data-stop": e.stop, "data-target": e.target
+        "data-stop": e.stop, "data-target": e.target, "data-session-day": sessionDay
       }, "Waiting for the next session's live price…"),
       h("div", { class: "sub", text: "It checks the live price by itself while this tab is open on " + sessionLook + ", about every second while you are using the page." })
     );
@@ -2137,7 +2152,6 @@
         c.label);
     }));
     const facts = [];
-    if (j.strength != null) facts.push("model score " + j.strength + " of 5");
     if (j.dayLast != null) facts.push("closed " + money(j.dayLast));
     if (j.kept != null) facts.push("kept " + Math.round(j.kept * 100) + "% of the gain");
     if (j.trades != null) facts.push(j.trades.toLocaleString("en-US") + " IEX trades at the alert");
@@ -2151,15 +2165,25 @@
       h("div", { class: "sub", text: facts.join(" · ") }),
       v.missing.length ? h("div", { class: "nm-dayof-miss", text: "Missing: " + v.missing.join("; ") + "." }) : null,
       v.call === "buy" && actionable ? dayOfPlan(j) : null,
-      checks
+      h("details", { class: "nm-dayof-checksbox" },
+        h("summary", { class: "nm-dayof-checkssum", text: "See all checks" }),
+        checks
+      )
     );
+  }
+
+  let dayOfChosen = null;
+  try { dayOfChosen = window.sessionStorage.getItem("nm-dayof-day") || null; } catch (e) {}
+  function rememberDay(day) {
+    dayOfChosen = day;
+    try { window.sessionStorage.setItem("nm-dayof-day", day); } catch (e) {}
   }
 
   function dayOfBoard(data) {
     const jumps = data.jumps || [];
     if (!jumps.length) return null;
     const days = Array.from(new Set(jumps.map(j => j.day))).sort().reverse();
-    let shownDay = days[0];
+    let shownDay = dayOfChosen && days.indexOf(dayOfChosen) >= 0 ? dayOfChosen : days[0];
     const box = h("div", { class: "nm-dayof" });
     let watchTimer = null;
     function draw() {
@@ -2177,18 +2201,22 @@
         type: "button",
         "aria-pressed": String(d === shownDay),
         text: dayLabel(d),
-        onclick: () => { shownDay = d; draw(); }
+        onclick: () => { rememberDay(d); shownDay = d; draw(); }
       }));
       const watches = isNewest && watchOpen
         ? onDay.filter(j => dayOfVerdict(j).call === "buy").map(j => dayOfWatchBox(j, sessionDay)).filter(Boolean)
         : [];
+      const topBuy = isNewest ? onDay.find(j => dayOfVerdict(j).call === "buy") : null;
+      const linkNote = topBuy && topBuy.link === "possible"
+        ? " " + topBuy.sym + "'s BUY tag comes from this page's seven-check rule, not from the page's link badge: its headline is only a Possible link."
+        : "";
       box.replaceChildren(
         h("div", { class: "nm-dayof-head" },
           h("h3", { text: "Day-of buy list" }),
           h("div", { class: "sub", text: "The newest day in this section is " + dayLabel(days[0]) + ". Pick another day to see its list. Older days are historical only." })
         ),
         h("div", { class: "seg nm-dayof-days", role: "group", "aria-label": "Day of the buy list" }, ...dayButtons),
-        h("p", { class: "sub nm-dayof-rule", text: "A BUY is a rule-based idea: it passes all seven checks. WATCH misses one or two; PASS misses more. The rule uses what the page recorded by the close, not a promise about what a stock will do. A price can gap through a stop, and you can lose money." }),
+        h("p", { class: "sub nm-dayof-rule", text: "A BUY is a rule-based idea: it passes all seven checks. WATCH misses one or two; PASS misses more. The rule uses what the page recorded by the close, not a promise about what a stock will do. A price can gap through a stop, and you can lose money." + linkNote }),
         h("p", { class: "sub nm-dayof-evidence", text: dayOfEvidence(jumps) }),
         isNewest ? null : h("p", { class: "sub nm-dayof-pastnote", text: "Past day — historical only. Entry levels are not shown." }),
         isNewest && sessionDay && !watchOpen ? h("p", { class: "sub nm-dayof-pastnote", text: "The live watch for " + longDayLabel(sessionDay) + " has ended." }) : null,
@@ -2494,5 +2522,5 @@
     }
   }
 
-  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, weekBars, weekView, nextDay, dayLabel, longDayLabel, check, load, liveTick, paintLive, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton, DAYOF_CHECKS, dayOfChecks, dayOfVerdict, dayOfRanking, dayOfTag, dayOfBoard, dayOfEntry, dayOfWatchState, nextTradingDay, sessionEndMs, dayOfEvidence };
+  window.NewsMoves = { show, render, pct, money, filterRows, jumpChart, jumpFacts, jumpHeadlines, usualLine, linkTag, etTime, niceTicks, timeTicks, chartView, weekBars, weekView, nextDay, dayLabel, longDayLabel, check, load, liveTick, paintLive, paintEntryWatch, liveOpen, liveGap, liveIdle, chartTick, mergeBars, tailTrade, liveStats, nextStats, explainPanel, explainButton, DAYOF_CHECKS, dayOfChecks, dayOfVerdict, dayOfRanking, dayOfTag, dayOfBoard, dayOfEntry, dayOfWatchState, nextTradingDay, sessionEndMs, sessionOpenMs, dayOfEvidence };
 })();

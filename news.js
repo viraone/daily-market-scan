@@ -2112,7 +2112,6 @@
 
     root.appendChild(h("div", { class: "kpis" }, ...tiles));
 
-    root.appendChild(section("Caught while it was moving", "A headline the model scored 2 or more, then the price moved 5% or more away from where it was (10% for stocks under $1). Newest first; the 4-hour measurement is still running or waiting.", alertTable(data.live, "Move and price are at the moment the alert fired, measured from the last price before the headline.")));
     root.appendChild(section("Jumped 10% or more, and a headline was found", fmt(data.counts.jumpsWithNews) + " of " + fmt(data.counts.jumpsAll) + " stocks that jumped 10% or more over the previous trading day's close in the last few days had a headline about them in the 36 hours before. Each card shows the price day, what happened before and after the headline, and every headline found.", jumpList(data)));
     root.appendChild(explorer(data));
     const full = (title, sub, kid) => { const s = section(title, sub, kid); s.classList.add("full"); return s; };
@@ -2137,6 +2136,7 @@
       items.push(h("li", { text: fmt(x.n) + " headlines could not be measured: " + x.reason + "." }));
     }
     root.appendChild(section("How this is measured", "", h("ul", { class: "nm-notes" }, ...items)));
+    root.appendChild(section("Caught while it was moving", "A headline the model scored 2 or more, then the price moved 5% or more away from where it was (10% for stocks under $1). Newest first; the 4-hour measurement is still running or waiting.", alertTable(data.live, "Move and price are at the moment the alert fired, measured from the last price before the headline.")));
   }
 
   let started = false;

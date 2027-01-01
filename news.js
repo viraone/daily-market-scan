@@ -857,7 +857,55 @@
 #tab-news .nm-dayof-allhead h4, #tab-news .nm-forwardblock h4, #tab-news .nm-watchfollow h4,
 #tab-news .nm-postmortems h3, #tab-news .nm-recordfold > summary { font-size: 20px; line-height: 1.3; }
 #tab-news > .lede { font-size: 16px; line-height: 1.5; }
-#tab-news > .sub { font-size: 14px; line-height: 1.55; }`;
+#tab-news > .sub { font-size: 14px; line-height: 1.55; }
+/* Post-mortem case files — editorial pass, same cream / forest palette. */
+#tab-news .nm-postmortems { padding: 30px; border-color: rgba(55, 73, 42, .16); border-radius: 20px;
+  background: radial-gradient(circle at 100% 0%, rgba(114, 143, 88, .13), transparent 35%), linear-gradient(180deg, #fcfaf2, #f5f0e3); }
+#tab-news .nm-postmortems .nm-dayof-allhead { padding: 0 0 20px; border-bottom: 1px solid rgba(55, 73, 42, .16); }
+#tab-news .nm-postmortems h3 { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-weight: 600; letter-spacing: -.02em; }
+#tab-news .nm-postmortems .nm-dayof-allhead > .sub { max-width: 84ch; font-size: 15px; line-height: 1.55; }
+#tab-news .nm-postmortems .nm-dayof-allhead .nm-pm-num { display: block; color: #4f6c42; letter-spacing: .16em; font-size: 11px; margin-bottom: 5px; }
+#tab-news .nm-postmortems .nm-pm-list { gap: 24px; margin-top: 22px; }
+#tab-news .nm-pm-card { padding: 22px 26px 20px; border: 1px solid rgba(55, 73, 42, .16); border-top: 3px solid #7b9a66; border-radius: 18px; background: #fffdf8; box-shadow: 0 16px 38px rgba(45, 56, 32, .055); }
+#tab-news .nm-pm-card.nm-pm-miss { border-top-color: #bd994f; }
+#tab-news .nm-pm-card.nm-pm-outside { border-top-color: #aaa794; }
+#tab-news .nm-pm-top { align-items: flex-start; gap: 8px 18px; }
+#tab-news .nm-pm-num { display: block; color: #526d45; font-size: 11.5px; letter-spacing: .16em; margin: 0 0 3px; }
+#tab-news .nm-pm-ticker { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-size: 42px; font-weight: 700; line-height: .95; letter-spacing: -.045em; }
+#tab-news .nm-pm-date { color: var(--muted); font-size: 13px; margin-left: 12px; }
+#tab-news .nm-pm-badges { gap: 7px; padding-top: 4px; }
+#tab-news .nm-pm-verdict, #tab-news .nm-pm-outcome { padding: 6px 12px; font-size: 12.5px; letter-spacing: .03em; }
+#tab-news .nm-pm-headline { margin: 16px 0 3px; font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-size: 22px; font-weight: 600; line-height: 1.32; letter-spacing: -.008em; text-wrap: balance; }
+#tab-news .nm-pm-headline a { color: var(--ink); text-decoration-color: rgba(32, 37, 28, .35); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+#tab-news .nm-pm-headline a:hover { color: #3f6137; text-decoration-color: currentColor; }
+#tab-news .nm-pm-meta { margin: 0 0 15px; font-size: 13px; }
+#tab-news .nm-pm-takeaway { display: block; margin: 0 0 22px; padding: 13px 17px 14px; border: 0; border-radius: 12px; color: #f7f2e3;
+  background: linear-gradient(125deg, #283b2e, #3d5734); box-shadow: 0 8px 20px rgba(34, 50, 30, .18);
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-size: 20px; font-weight: 600; line-height: 1.38; letter-spacing: -.005em; max-width: none; }
+#tab-news .nm-pm-takeaway-label { display: block; margin-bottom: 4px; color: #c9d7b7; font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+#tab-news .nm-pm-fields { border-top-color: rgba(55, 73, 42, .14); }
+#tab-news .nm-pm-field { grid-template-columns: 205px minmax(0, 1fr); gap: 30px; padding: 18px 0; border-bottom-color: rgba(55, 73, 42, .13); }
+#tab-news .nm-pm-field:last-child { padding-bottom: 8px; }
+#tab-news .nm-pm-label { align-items: flex-start; gap: 12px; }
+#tab-news .nm-pm-step { flex: 0 0 auto; width: 27px; height: 27px; background: transparent; border: 1px solid rgba(69, 94, 50, .5); color: #496a3d;
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-size: 18px; font-style: italic; font-weight: 600; line-height: 1; }
+#tab-news .nm-pm-field h5 { margin: 4px 0 0; font-size: 14.5px; line-height: 1.25; letter-spacing: .01em; }
+#tab-news .nm-pm-points { font-size: 15.5px; line-height: 1.58; }
+#tab-news .nm-pm-prose { font-size: 15.5px; line-height: 1.58; }
+#tab-news .nm-pm-near, #tab-news .nm-pm-lesson { border-radius: 11px; margin: 4px 0; padding: 16px 18px; }
+#tab-news .nm-pm-near { border-left: 3px solid #b79a5c; background: rgba(186, 152, 85, .09); }
+#tab-news .nm-pm-lesson { border-left: 3px solid #789a64; background: rgba(92, 120, 71, .085); }
+#tab-news .nm-pm-sources { margin-top: 16px; padding-top: 12px; border-top: 1px dashed rgba(55, 73, 42, .18); font-size: 12.5px; }
+#tab-news .nm-pm-note { margin-top: 15px; color: var(--muted); }
+@media (max-width: 720px) {
+  #tab-news .nm-postmortems { padding: 18px 14px 16px; }
+  #tab-news .nm-pm-card { padding: 18px 16px 18px; }
+  #tab-news .nm-pm-ticker { font-size: 34px; }
+  #tab-news .nm-pm-headline { font-size: 20px; }
+  #tab-news .nm-pm-takeaway { font-size: 18px; }
+  #tab-news .nm-pm-field { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 15px 0; }
+  #tab-news .nm-pm-near, #tab-news .nm-pm-lesson { padding: 13px 13px 14px; }
+}`;
 
   function filterRows(rows, state) {
     const q = state.q.trim().toLowerCase();
@@ -3609,7 +3657,7 @@
       if (i) sourceNodes.push(" · ");
       sourceNodes.push(h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", text: s.label }));
     }
-    return h("article", { class: "nm-pm-card nm-pm-" + c.outcomeKind },
+    return h("article", { class: "nm-pm-card nm-pm-" + c.outcomeKind, id: "pm-" + c.id },
       h("div", { class: "nm-pm-top" },
         h("div", {},
           h("span", { class: "nm-pm-num", text: "CASE " + c.num }),
@@ -3620,7 +3668,9 @@
           h("span", { class: "nm-pm-outcome nm-pm-outcome-" + c.outcomeKind, text: c.outcome }))),
       h("h4", { class: "nm-pm-headline" }, headline),
       h("p", { class: "sub nm-pm-meta", text: c.meta }),
-      c.takeaway ? h("p", { class: "nm-pm-takeaway", text: c.takeaway }) : null,
+      c.takeaway ? h("p", { class: "nm-pm-takeaway" },
+        h("span", { class: "nm-pm-takeaway-label", text: "Bottom line" }),
+        c.takeaway) : null,
       h("div", { class: "nm-pm-fields" },
         postmortemField("What the rule saw", c.ruleSaw, "nm-pm-saw", 1),
         postmortemField("What happened", c.whatHappened, "nm-pm-happened", 2),

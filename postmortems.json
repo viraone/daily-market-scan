@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "updated": "2026-12-31",
+  "note": "These are written after the outcome is known. The same four questions every time: what the rule saw, what happened, was the near-miss warning right, and what we learned. An outcome never rewrites the old score or changes a gate.",
+  "cases": [
+    {
+      "id": "nfe-2026-12-28",
+      "num": "01",
+      "date": "2026-12-28",
+      "resolved": "2026-12-29",
+      "ticker": "NFE",
+      "verdict": "BUY · 7/7",
+      "verdictKind": "buy",
+      "outcome": "Next-day plan: +21.4% · +0.97R",
+      "outcomeKind": "win",
+      "headline": "New Fortress Energy's FLNG 1 Is Back Online and Producing LNG Offshore Altamira",
+      "headlineUrl": "https://www.businesswire.com/news/home/20261228399968/en/New-Fortress-Energys-FLNG-1-Is-Back-Online-and-Producing-LNG-Offshore-Altamira/",
+      "meta": "Business Wire · 6:20 AM PT · alert 9:30:30 AM PT",
+      "ruleSaw": [
+        "7/7 BUY — every gate passed.",
+        "Headline strength 3/5 (minimum pass) · headline fit Possible.",
+        "After headline +27.49% · before −1.37% · held 86% of the move · 190 minutes old.",
+        "Liquidity 223 trades / 27,061 shares on IEX — 1.35× the 20,000-share floor. Official close $5.56."
+      ],
+      "whatHappened": [
+        "Dec 29: the rule's plan entered at $5.52 and time-stopped at $6.70 — +21.38%, +0.967R. Maximum favourable move was +42.39%; maximum adverse was −0.36%.",
+        "The owner's actual trade was 25 shares: entry $5.56, exit $7.23 at 11:25 AM PT — +$41.75 (+30.04%). It was owner-directed, not the plan, and risked $31.50 — 21.07% of the $149.50 pre-trade account against the 1% cap.",
+        "The original Held label used the 4:55 PM after-hours print $5.4648 and said 79%. The official close was $5.56; Held is 86%. The verdict did not change."
+      ],
+      "nearMiss": "Yes for the gate margin: 3/5 was the floor and liquidity was only 1.35× the share minimum. One point lower would make this 6/7 WATCH. But that is a fragility warning, not a forecast — after the official-close correction it still passed. The stop was not touched.",
+      "lesson": [
+        "Use the official closing price for Held and Price; show the after-hours last separately. The earlier after-hours print understated Held by seven points.",
+        "Show the borderline numbers. A 7/7 can be one model point from WATCH, and the seven checks are not independent — Headline fit and strength come from the same model.",
+        "The owner's actual trade was outsized versus the 1% cap and exited by discretion. One winning outcome (and that execution) cannot be counted as evidence for the rule."
+      ],
+      "sources": [
+        { "label": "Business Wire headline", "url": "https://www.businesswire.com/news/home/20261228399968/en/New-Fortress-Energys-FLNG-1-Is-Back-Online-and-Producing-LNG-Offshore-Altamira/" }
+      ]
+    },
+    {
+      "id": "bodi-2026-12-28",
+      "num": "02",
+      "date": "2026-12-28",
+      "resolved": "2026-12-29",
+      "ticker": "BODI",
+      "verdict": "WATCH · 6/7",
+      "verdictKind": "watch",
+      "outcome": "Next day: +21.9% · no trade (gap)",
+      "outcomeKind": "miss",
+      "headline": "BODi Launches BODi 365, Delivering a New Workout Every Day of the Year",
+      "headlineUrl": "https://www.businesswire.com/news/home/20261228493670/en/BODi-Launches-BODi-365-Delivering-a-New-Workout-Every-Day-of-the-Year/",
+      "meta": "Business Wire · 5:00 AM PT · alert 11:53:33 AM PT",
+      "ruleSaw": [
+        "6/7 WATCH — only Headline strength failed: 2/5, “minor”.",
+        "Passed: headline fit Possible · after headline +47.32% (before +4.33%) · held 83% · 414 minutes old · 344 trades / 32,742 IEX shares · official close $2.90.",
+        "First jump alert 7:48 AM PT at $2.70 (+37.4%); the headline-strength alert 11:53 AM PT at $3.02 (+53.7%)."
+      ],
+      "whatHappened": [
+        "Dec 29 opened at $3.19, above the $3.09 chase cap. The plan would not enter even if it had been 7/7: no_trade_gap_above_chase.",
+        "Next-day high $3.79; last $3.48 (+21.87% from the prior close; +15.23% from the alert price)."
+      ],
+      "nearMiss": "Yes: missing the strength gate by one point flagged a real mover. But this was not a missed entry — the next-day gap above the chase cap blocked it. The model's 2/5 was too low about materiality; we do not rewrite it after the outcome.",
+      "lesson": [
+        "A 6/7 WATCH is still a miss. Record it and keep the WATCH follow-up; do not lower the threshold after seeing the move.",
+        "The bigger problem was data. Full SIP had about 32,595 shares by 6:45 AM while IEX had zero — the IEX-only liquidity gate helped delay the first alert to 7:48 AM. That is a v2 question after the freeze, not a threshold change now.",
+        "A gap above the chase cap is a second line of defence. A WATCH that becomes a mover is not automatically a missed trade."
+      ],
+      "sources": [
+        { "label": "Business Wire headline", "url": "https://www.businesswire.com/news/home/20261228493670/en/BODi-Launches-BODi-365-Delivering-a-New-Workout-Every-Day-of-the-Year/" }
+      ]
+    },
+    {
+      "id": "wnw-2026-12-31",
+      "num": "03",
+      "date": "2026-12-31",
+      "resolved": "2026-12-31",
+      "ticker": "WNW",
+      "verdict": "NOT SCORED",
+      "verdictKind": "none",
+      "outcome": "+763% · no headline",
+      "outcomeKind": "outside",
+      "headline": "No qualifying headline in our record",
+      "headlineUrl": null,
+      "meta": "Meiwu Technology · no 7/7 checklist exists",
+      "ruleSaw": [
+        "No qualifying headline. The news record has 0 WNW rows and 0 jump entries for Dec 31; no alert. No 7/7 score exists.",
+        "No fresh SEC filing that day. Latest: Dec 2 (6-K and 424B5) about a $20M standby equity facility. The 1-for-100 reverse split was announced Apr 1 and effective Apr 6 — eight months old."
+      ],
+      "whatHappened": [
+        "Dec 31: previous close $0.6081; high $6.90; low $0.91; close $5.25 (+763.34%); after-hours $8.50 around 6:10 PM EST; volume about 75–83 million; trading halted for volatility.",
+        "Float about 26.06 million shares. Volume was about 3× the entire float and 10× its 30-day average; reported short interest was near 1% of float — not a classic short squeeze. The $20M equity facility remains a dilution risk."
+      ],
+      "nearMiss": "Not applicable — nothing was scored, so no gate was one point away. The only hindsight warning is the urge to force a 763% mover into a checklist after the fact; we did not.",
+      "lesson": [
+        "No headline = no candidate. A most-active list, an eight-month-old reverse-split article, or a low-float tape is not a qualifying catalyst.",
+        "Do not retrofit a score after a move. Every exciting chart is not a case; the correct action was no action, and the record should say so.",
+        "Check the date before treating a search result as fresh news. The most-active ranking is the effect of speculation, not evidence that the speculation is safe."
+      ],
+      "sources": [
+        { "label": "TipRanks move report", "url": "https://www.tipranks.com/news/why-is-penny-stock-meiwu-technology-wnw-up-472-today" },
+        { "label": "TheDesperateTrader snapshot", "url": "https://thedesperatetrader.com/due-diligence/why-wnw-2026-12-31" },
+        { "label": "Nasdaq reverse-split notice", "url": "https://www.nasdaqtrader.com/TraderNews.aspx?id=eca2026-212" }
+      ]
+    }
+  ]
+}

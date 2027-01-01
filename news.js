@@ -2244,7 +2244,7 @@
     { key: "after", label: "At least 5% came after the headline, and less than 30% of the jump came before it.", miss: "the move did not come after the headline" },
     { key: "held", label: "The stock kept two-thirds or more of its gain by the close.", miss: "it did not hold its gain to the close" },
     { key: "fresh", label: "The headline was less than 24 hours before the alert.", miss: "the headline is over a day old" },
-    { key: "liquid", label: "At least 100 trades and 20,000 shares on one exchange (IEX) at the alert.", miss: "too few trades or shares on IEX at the alert" },
+    { key: "liquid", label: "At least 100 trades and 20,000 shares on one exchange (IEX) at the alert, with no trading halt then.", miss: "too few trades or shares on IEX at the alert, or the stock was halted then" },
     { key: "price", label: "The price was $1 or more at the close.", miss: "the price is under $1" }
   ];
 
@@ -2282,7 +2282,7 @@
       after: j.since !== null && j.since !== undefined && j.since >= 0.05 && before < 0.3 * (j.move || 0),
       held: j.officialKept != null ? j.officialKept >= 0.67 : j.finish === "held",
       fresh: j.mins !== null && j.mins !== undefined && j.mins <= 1440,
-      liquid: (j.trades || 0) >= 100 && (j.shares || 0) >= 20000,
+      liquid: (j.trades || 0) >= 100 && (j.shares || 0) >= 20000 && !j.haltedAtAlert,
       price: price !== null && price !== undefined && price >= 1
     };
   }
@@ -2298,6 +2298,22 @@
       checks: checks,
       missing: missing
     };
+  }
+
+  function dayOfCalendarLine(j) {
+    const cal = j.catalystCalendar || {};
+    const day = j.day || "";
+    const bits = [];
+    for (const e of (cal.earnings || []).slice(0, 3)) {
+      if (e.date && e.date >= day) bits.push("earnings " + e.date + (e.hour === "amc" ? " after close" : e.hour === "bmo" ? " before open" : ""));
+    }
+    for (const a of (cal.corporateActions || []).slice(0, 3)) {
+      if (!a.exDate || a.exDate >= day) bits.push((a.typeLabel || a.kind || "corporate action") + (a.exDate ? " · " + a.exDate : ""));
+    }
+    for (const x of (cal.indexChanges || []).slice(0, 2)) bits.push("index change: " + (x.title || ""));
+    for (const f of (j.offeringFilings || []).slice(0, 2)) bits.push("offering filing " + (f.form_type || "") + (f.date_filed ? " · " + f.date_filed : ""));
+    if (!bits.length) return null;
+    return h("div", { class: "sub nm-dayof-calendar", text: "Calendar: " + bits.join(" · ") });
   }
 
   function dayOfRanking(jumps) {
@@ -2347,6 +2363,7 @@
       const liqRatio = c.liquid ? Math.min((j.trades || 0) / 100, (j.shares || 0) / 20000) : null;
       const liquidMargin = c.liquid && liqRatio != null && liqRatio < 1.5
         ? liqRatio.toFixed(2) + "× the minimum" : "";
+      const liquidNote = j.haltedAtAlert ? "halted at alert" : liquidMargin;
       rows.push(h("tr", { class: "nm-dof-row nm-dof-" + v.call, title: v.missing.length ? "Missed: " + v.missing.join("; ") : "All seven checks passed" },
         h("td", { class: "nm-dof-symcell" },
           h("b", { class: "nm-dof-sym", text: j.sym }),
@@ -2362,7 +2379,7 @@
         cell(c.after, pct(j.since, 2), j.before === null || j.before === undefined ? "" : "before " + pct(j.before, 2)),
         cell(c.held, keptText(j)),
         cell(c.fresh, freshText(j)),
-        cell(c.liquid, liquidText(j), liquidMargin),
+        cell(c.liquid, liquidText(j), liquidNote),
         cell(c.price, priceText(j)),
         h("td", {}, h("span", { class: "nm-dayof-tag nm-dayof-tag-" + v.call, text: word + " · " + v.score + "/7" }))
       ));
@@ -2801,6 +2818,7 @@
     if (j.dayLast != null) facts.push("closed " + money(j.dayLast));
     if (j.kept != null) facts.push("kept " + Math.round(j.kept * 100) + "% of the gain");
     if (j.trades != null) facts.push(j.trades.toLocaleString("en-US") + " IEX trades at the alert");
+    if (j.haltedAtAlert) facts.push("halted at the alert");
     return h("li", { class: "nm-dayof-row nm-dayof-" + v.call + (actionable ? "" : " nm-dayof-past") },
       h("div", { class: "nm-dayof-line" },
         h("span", { class: "nm-dayof-sym", text: j.sym }),
@@ -2809,6 +2827,7 @@
         h("span", { class: "nm-dayof-move " + cls(j.move), text: pct(j.move) })
       ),
       h("div", { class: "sub", text: facts.join(" · ") }),
+      dayOfCalendarLine(j),
       v.missing.length ? h("div", { class: "nm-dayof-miss", text: "Missing: " + v.missing.join("; ") + "." }) : null,
       odds ? h("div", { class: "nm-dayof-odds",
         text: "Similar setups: " + Math.round(odds.rate * 100) + "% moved 5% or more within 4 hours (n=" +

@@ -16,6 +16,7 @@
       "headline": "New Fortress Energy's FLNG 1 Is Back Online and Producing LNG Offshore Altamira",
       "headlineUrl": "https://www.businesswire.com/news/home/20261228399968/en/New-Fortress-Energys-FLNG-1-Is-Back-Online-and-Producing-LNG-Offshore-Altamira/",
       "meta": "Business Wire · 6:20 AM PT · alert 9:30:30 AM PT",
+      "takeaway": "It made money — but the pass was narrow, and the close label was wrong.",
       "ruleSaw": [
         "7/7 BUY — every gate passed.",
         "Headline strength 3/5 (minimum pass) · headline fit Possible.",
@@ -50,6 +51,7 @@
       "headline": "BODi Launches BODi 365, Delivering a New Workout Every Day of the Year",
       "headlineUrl": "https://www.businesswire.com/news/home/20261228493670/en/BODi-Launches-BODi-365-Delivering-a-New-Workout-Every-Day-of-the-Year/",
       "meta": "Business Wire · 5:00 AM PT · alert 11:53:33 AM PT",
+      "takeaway": "The rule missed a real mover by one point — then the gap rule kept us out anyway.",
       "ruleSaw": [
         "6/7 WATCH — only Headline strength failed: 2/5, “minor”.",
         "Passed: headline fit Possible · after headline +47.32% (before +4.33%) · held 83% · 414 minutes old · 344 trades / 32,742 IEX shares · official close $2.90.",
@@ -82,6 +84,7 @@
       "headline": "No qualifying headline in our record",
       "headlineUrl": null,
       "meta": "Meiwu Technology · no 7/7 checklist exists",
+      "takeaway": "A 763% no-headline spike was correctly outside the rule.",
       "ruleSaw": [
         "No qualifying headline. The news record has 0 WNW rows and 0 jump entries for Dec 31; no alert. No 7/7 score exists.",
         "No fresh SEC filing that day. Latest: Dec 2 (6-K and 424B5) about a $20M standby equity facility. The 1-for-100 reverse split was announced Apr 1 and effective Apr 6 — eight months old."

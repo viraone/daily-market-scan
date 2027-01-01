@@ -828,7 +828,31 @@
   #tab-news .nm-pm-field h5 { margin: 0; }
   #tab-news .nm-pm-near, #tab-news .nm-pm-lesson { padding: 12px 12px 13px; }
   #tab-news .nm-pm-takeaway { font-size: 16px; }
-}`;
+}
+#tab-news .nm-decision { margin: 0 0 14px; padding: 18px 20px 14px; border: 1px solid var(--ink); border-radius: 12px; background: var(--surface); }
+#tab-news .nm-decision-kicker { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 750; }
+#tab-news .nm-decision-title { margin: 4px 0 2px; font-size: 34px; line-height: 1.1; letter-spacing: -.025em; font-weight: 750; }
+#tab-news .nm-decision-buy .nm-decision-title { color: var(--up); }
+#tab-news .nm-decision-when { margin: 0 0 7px; color: var(--ink2); font-size: 14px; }
+#tab-news .nm-decision-counts { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+#tab-news .nm-decision-action { margin: 0 0 2px; font-size: 15px; }
+#tab-news .nm-decision-closest { margin: 0; color: var(--ink2); font-size: 13.5px; }
+#tab-news .nm-decision-days { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 10px; }
+#tab-news .nm-decision-daylabel { font-size: 12px; color: var(--muted); font-weight: 650; margin-right: 2px; }
+#tab-news .nm-decision-nextsteps { border-top: 1px solid var(--border); padding-top: 9px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; }
+#tab-news .nm-decision-nextlabel { color: var(--muted); }
+#tab-news .nm-decision-nextsteps a { font-weight: 650; text-decoration: none; border-bottom: 1px solid var(--axis); }
+#tab-news .nm-decision-nextsteps a:hover { text-decoration: underline; }
+#tab-news .nm-dayof-detailfold, #tab-news .nm-recordfold { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin: 12px 0; }
+#tab-news .nm-dayof-detailfold > summary, #tab-news .nm-recordfold > summary { cursor: pointer; padding: 13px 16px; font-weight: 700; font-size: 15px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+#tab-news summary::-webkit-details-marker { display: none; }
+#tab-news .nm-dayof-detailfold > summary::before, #tab-news .nm-recordfold > summary::before { content: "+"; font-weight: 750; color: var(--ink2); }
+#tab-news details[open] > summary::before { content: "−"; }
+#tab-news .nm-dayof-detailfold .nm-dayof-list { padding: 0 16px 14px; }
+#tab-news .nm-recordbody { padding: 0 14px 16px; border-top: 1px solid var(--border); }
+#tab-news .nm-recordlead { margin: 12px 0 10px; }
+#tab-news .nm-recordstep { display: inline-flex; width: 25px; height: 25px; align-items: center; justify-content: center; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 750; line-height: 1; }
+#tab-news .nm-recordhint { color: var(--muted); font-weight: 500; font-size: 12.5px; }`;
 
   function filterRows(rows, state) {
     const q = state.q.trim().toLowerCase();
@@ -2314,9 +2338,9 @@
       h("a", { href: "logs/dayof-replay.json", target: "_blank", rel: "noopener", text: "replay" }), " · ",
       h("a", { href: "logs/catalyst-scan.json", target: "_blank", rel: "noopener", text: "watchlist catalysts" })
     ) : null;
-    return h("section", { class: "nm-dayof-allcheck" },
+    return h("section", { class: "nm-dayof-allcheck", id: "nm-all-candidates" },
       h("div", { class: "nm-dayof-allhead" },
-        h("h4", { text: "All candidates — seven-check scorecard" }),
+        h("h4", { text: "2 · All candidates — seven-check scorecard" }),
         h("p", { class: "sub", text: dayLabel(shownDay) + ": " + countText + ". Every jump on this board, ordered by checklist score." }),
         h("p", { class: "sub nm-dof-stamp", text: stampText }),
         infra,
@@ -2393,8 +2417,8 @@
     const list = (jumps || []).map(j => ({ j: j, f: dayOfForward(j) })).filter(x => x.f);
     if (!list.length) return null;
     const signed = (v, d = 1) => v == null ? "—" : pct(v / 100, d);
-    return h("section", { class: "nm-forwardblock" },
-      h("h4", { text: "After the alert — did the move hold?" }),
+    return h("section", { class: "nm-forwardblock", id: "nm-after-alert" },
+      h("h4", { text: "3 · After the alert — did the move hold?" }),
       h("p", { class: "sub", text: "Measured from the alert price to the regular-session close. High and low are 5-minute bar extremes after the alert; the 1-hour price is the last close at or before alert + 60 min. Drawdown is the post-alert high-to-low move (wick-based). Alerts after the regular close are omitted — there is no same-session window. Informational only — none of this changes the seven-check verdict." }),
       h("div", { class: "nm-dof-scroll" },
         h("table", { class: "nm-forwardtable" },
@@ -2752,6 +2776,57 @@
     try { window.sessionStorage.setItem("nm-dayof-day", day); } catch (e) {}
   }
 
+  function dayOfDecisionBlock(onDay, shownDay, isNewest, dayButtons, sessionDay) {
+    const counts = { buy: 0, watch: 0, pass: 0 };
+    for (const j of onDay) counts[dayOfVerdict(j).call]++;
+    const top = onDay[0] || null;
+    const tv = top ? dayOfVerdict(top) : null;
+    const missing = tv ? DAYOF_CHECKS.filter(c => !tv.checks[c.key]).map(c => ({
+      link: "headline fit", score: "headline strength", after: "after-headline", held: "held",
+      fresh: "freshness", liquid: "liquidity", price: "price"
+    })[c.key]) : [];
+    const buyNames = onDay.filter(j => dayOfVerdict(j).call === "buy").map(j => j.sym).join(", ");
+    const nextLabel = isNewest && sessionDay ? dayLabel(sessionDay) : null;
+    const when = "After " + dayLabel(shownDay) + " close" +
+      (nextLabel ? " → next session " + nextLabel : (isNewest ? "" : " · historical only"));
+    const headline = counts.buy
+      ? (counts.buy + " qualified BUY" + (counts.buy > 1 ? "s" : "") + ": " + buyNames)
+      : "No qualified BUY";
+    const action = counts.buy
+      ? (isNewest ? "All seven checks met. Read the plan and the checklist before doing anything." : "Historical board — not an instruction.")
+      : (isNewest ? "No candidate passed all seven checks. No new investment." : "Historical board — no live action.");
+    const goto = id => ev => {
+      ev.preventDefault();
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.tagName === "DETAILS") el.open = true;
+      el.scrollIntoView({ block: "start" });
+      el.classList.add("nm-watchflash");
+      setTimeout(() => el.classList.remove("nm-watchflash"), 1500);
+    };
+    const nav = (id, text) => h("a", { href: "#" + id, text: text, onclick: goto(id) });
+    return h("section", { class: "nm-decision " + (counts.buy ? "nm-decision-buy" : "nm-decision-pass"),
+      "aria-label": "Today's decision" },
+      h("div", { class: "nm-decision-kicker", text: "1 · The decision" }),
+      h("h3", { class: "nm-decision-title", text: headline }),
+      h("p", { class: "nm-decision-when", text: when }),
+      h("p", { class: "nm-decision-counts", text: counts.buy + " BUY · " + counts.watch + " WATCH · " +
+        counts.pass + " PASS · " + onDay.length + (onDay.length === 1 ? " candidate" : " candidates") }),
+      h("p", { class: "nm-decision-action", text: action }),
+      tv && !counts.buy ? h("p", { class: "nm-decision-closest",
+        text: "Closest: " + top.sym + " — " + tv.score + "/7; missed " + missing.join(", ") + "." }) : null,
+      h("div", { class: "seg nm-decision-days" },
+        h("span", { class: "nm-decision-daylabel", text: "Close date" }), ...dayButtons),
+      h("div", { class: "nm-decision-nextsteps" },
+        h("span", { class: "nm-decision-nextlabel", text: "Read in this order:" }),
+        nav("nm-all-candidates", "2 All candidates ↓"),
+        nav("nm-after-alert", "3 After the alert ↓"),
+        nav("nm-watch-followup", "4 WATCH follow-up ↓"),
+        nav("nm-postmortems", "5 Post-mortems ↓"),
+        nav("nm-full-record", "6 Full record ↓"))
+    );
+  }
+
   function dayOfBoard(data) {
     const jumps = data.jumps || [];
     const rows = data.rows || [];
@@ -2784,35 +2859,25 @@
       const linkNote = topBuy && topBuy.link === "possible"
         ? " " + topBuy.sym + "'s BUY tag comes from this page's seven-check rule, not from the page's headline-fit badge: its headline fit is only Possible."
         : "";
-      const parts = [
-        h("div", { class: "nm-dayof-head" },
-          h("h3", { text: "Day-of buy list" }),
-          h("div", { class: "sub", text: "The newest day in this section is " + dayLabel(days[0]) + ". Pick another day to see its list. Older days are historical only." })
-        ),
-        h("div", { class: "seg nm-dayof-days", role: "group", "aria-label": "Day of the buy list" }, ...dayButtons),
-        h("p", { class: "sub nm-dayof-rule", text: "A BUY is a rule-based idea: it passes all seven checks. WATCH misses one or two; PASS misses more. The rule uses what the page recorded by the close, not a promise about what a stock will do. A price can gap through a stop, and you can lose money." + linkNote }),
-        h("p", { class: "sub nm-dayof-evidence", text: dayOfEvidence(jumps) }),
-        isNewest ? null : h("p", { class: "sub nm-dayof-pastnote", text: "Past day — historical only. Entry levels are not shown." }),
-        isNewest && sessionDay && !watchOpen ? h("p", { class: "sub nm-dayof-pastnote", text: "The live watch for " + longDayLabel(sessionDay) + " has ended." }) : null,
-        h("p", { class: "sub nm-dayof-count", text: dayLabel(shownDay) + (isNewest ? "" : " (past — historical)") + " — " + summary }),
-        h("p", { class: "sub nm-watchjump" },
-          h("a", { href: "#nm-watch-followup", text: "WATCH follow-up — did this week's WATCHes jump the next day? ↓",
-            onclick: (ev) => {
-              ev.preventDefault();
-              const el = document.getElementById("nm-watch-followup");
-              if (!el) return;
-              el.scrollIntoView({ block: "start" });
-              el.classList.add("nm-watchflash");
-              setTimeout(() => el.classList.remove("nm-watchflash"), 1500);
-            } })),
-        dayOfAllChecklist(onDay, shownDay, data.builtTs, data.to),
-        dayOfForwardBlock(onDay),
-        watchFollowUpBlock(data),
+      const actionBlocks = [
         ...watches,
         topBuy && watchOpen ? dayOfAlertCenter(topBuy, sessionDay) : null,
         topBuy ? dayOfSizer(topBuy) : null,
-        topBuy ? dayOfJournalBlock(topBuy) : null,
-        h("ol", { class: "nm-dayof-list" }, ...onDay.map(j => dayOfRow(j, isNewest, rows))),
+        topBuy ? dayOfJournalBlock(topBuy) : null
+      ];
+      const parts = [
+        dayOfDecisionBlock(onDay, shownDay, isNewest, dayButtons, sessionDay),
+        h("p", { class: "sub nm-dayof-rule", text: "A BUY is a rule-based idea: it passes all seven checks. WATCH misses one or two; PASS misses more. The rule uses what the page recorded by the close, not a promise about what a stock will do. A price can gap through a stop, and you can lose money." + linkNote }),
+        ...actionBlocks,
+        h("p", { class: "sub nm-dayof-evidence", text: dayOfEvidence(jumps) }),
+        isNewest ? null : h("p", { class: "sub nm-dayof-pastnote", text: "Past day — historical only. Entry levels are not shown." }),
+        isNewest && sessionDay && !watchOpen ? h("p", { class: "sub nm-dayof-pastnote", text: "The live watch for " + longDayLabel(sessionDay) + " has ended." }) : null,
+        dayOfAllChecklist(onDay, shownDay, data.builtTs, data.to),
+        dayOfForwardBlock(onDay),
+        watchFollowUpBlock(data),
+        h("details", { class: "nm-dayof-detailfold", id: "nm-candidate-details" },
+          h("summary", { class: "nm-dayof-detailsum", text: "Optional detail — open the per-candidate check cards and outcome math" }),
+          h("ol", { class: "nm-dayof-list" }, ...onDay.map(j => dayOfRow(j, isNewest, rows)))),
         dayOfScoreboardBlock(jumps),
         dayOfReplayBlock(jumps),
         dayOfDigestBlock(jumps)
@@ -3097,7 +3162,7 @@
       const week = (ledger.candidates || []).filter(c => c.verdict === "WATCH" && c.day >= begin && c.day <= latest)
         .sort((a, b) => a.day.localeCompare(b.day) || a.symbol.localeCompare(b.symbol));
       if (!week.length) {
-        slot.replaceChildren(h("h4", { text: "WATCH follow-up — week of " + dayLabel(begin) }),
+        slot.replaceChildren(h("h4", { text: "4 · WATCH follow-up — week of " + dayLabel(begin) }),
           h("p", { class: "sub", text: "No WATCH candidates in the candidate ledger for this week so far." }));
         return;
       }
@@ -3152,7 +3217,7 @@
           h("td", { colSpan: 7 }, detail))] : [main];
       });
       slot.replaceChildren(
-        h("h4", { text: "WATCH follow-up — week of " + dayLabel(begin) }),
+        h("h4", { text: "4 · WATCH follow-up — week of " + dayLabel(begin) }),
         h("p", { class: "nm-watchlead", text: lead }),
         bestText ? h("p", { class: "sub nm-watchbest", text: bestText }) : null,
         h("div", { class: "nm-dof-scroll" }, h("table", { class: "nm-watchtable", "aria-label": "This week's WATCH candidates and next-day outcomes" },
@@ -3416,7 +3481,7 @@
     draw();
     const insiderSlot = h("div", { id: "nm-insider-slot" });
     if (window.InsiderPulse) window.InsiderPulse.attach(insiderSlot);
-    return h("div", {}, dayOfBoard(data), insiderSlot, filters, note, list);
+    return h("div", {}, insiderSlot, filters, note, list);
   }
 
   function recordTable(groups, nameFn) {
@@ -3581,7 +3646,7 @@
     return h("section", { class: "nm-postmortems", id: "nm-postmortems" },
       h("div", { class: "nm-dayof-allhead" },
         h("span", { class: "nm-pm-num", text: "ACCOUNTABILITY" }),
-        h("h3", { text: "Post-mortems — what the rule saw, then what happened" }),
+        h("h3", { text: "5 · Post-mortems — what the rule saw, then what happened" }),
         h("p", { class: "sub", text: "After a call resolves we answer the same four questions: what the rule saw, what happened, whether the near-miss warning was right, and what we learned. Written after the outcome; no retrospective score change." })),
       list, note);
   }
@@ -3602,18 +3667,12 @@
       text: "A move after a headline is not proof that the headline caused it. The day-of buy list is a rule from this record, not a promise."
     }));
 
-    root.appendChild(h("p", { class: "nm-pm-jump" },
-      h("a", { href: "#nm-postmortems", text: "Post-mortems: what the rule saw, then what happened ↓",
-        onclick: (ev) => {
-          ev.preventDefault();
-          const el = document.getElementById("nm-postmortems");
-          if (el) el.scrollIntoView({ block: "start" });
-        } })));
-
     root.appendChild(h("p", {
       class: "asof",
       text: "Updated " + when(data.builtTs) + " · headlines from " + dayText(data.from) + " to " + dayText(data.to) + " · this page checks for newer data every minute"
     }));
+    root.appendChild(dayOfBoard(data));
+    root.appendChild(postmortemsBlock());
 
     const c = data.counts;
     const rows = data.rows;
@@ -3640,13 +3699,15 @@
       kpi("10% jumps with a headline", fmt(c.jumpsWithNews), "of " + fmt(c.jumpsAll) + " jumps seen")
     ];
 
-    root.appendChild(h("div", { class: "kpis" }, ...tiles));
+    const recordBody = h("div", { class: "nm-recordbody" });
+    recordBody.appendChild(h("p", { class: "sub nm-recordlead",
+      text: "Everything behind the decision: headline archive, distributions, source breakdowns and the measurement method." }));
+    recordBody.appendChild(h("div", { class: "kpis" }, ...tiles));
 
-    root.appendChild(section("Jumped 10% or more, and a headline was found", fmt(data.counts.jumpsWithNews) + " of " + fmt(data.counts.jumpsAll) + " stocks that jumped 10% or more over the previous trading day's close in the last few days had a headline about them in the 36 hours before. Each card shows the price day, what happened before and after the headline, and every headline found.", jumpList(data)));
-    root.appendChild(postmortemsBlock());
-    root.appendChild(explorer(data));
+    recordBody.appendChild(section("Jumped 10% or more, and a headline was found", fmt(data.counts.jumpsWithNews) + " of " + fmt(data.counts.jumpsAll) + " stocks that jumped 10% or more over the previous trading day's close in the last few days had a headline about them in the 36 hours before. Each card shows the price day, what happened before and after the headline, and every headline found.", jumpList(data)));
+    recordBody.appendChild(explorer(data));
     const full = (title, sub, kid) => { const s = section(title, sub, kid); s.classList.add("full"); return s; };
-    root.appendChild(h("div", { class: "grid" },
+    recordBody.appendChild(h("div", { class: "grid" },
       full("What followed each kind of news", "For every measured headline of that kind: how often the stock moved 5% or more in the next 4 trading hours.", recordTable(data.byEvent, eventName)),
       full("By headline strength", "The AI model's 1–5 estimate of whether the news alone moves the stock 5%+ in a few trading hours: 1 routine → 5 rare/large.", recordTable(data.byStrength, k => k + " of 5")),
       full("By time of day", "When the headline came out, Seattle time. The market opens at 6:30 AM and closes at 1:00 PM.", recordTable(data.bySession, sessionName)),
@@ -3666,8 +3727,14 @@
     for (const x of data.noPriceReasons) {
       items.push(h("li", { text: fmt(x.n) + " headlines could not be measured: " + x.reason + "." }));
     }
-    root.appendChild(section("How this is measured", "", h("ul", { class: "nm-notes" }, ...items)));
-    root.appendChild(section("Caught while it was moving", "A headline the model scored 2 or more, then the price moved 5% or more away from where it was (10% for stocks under $1). Newest first; the 4-hour measurement is still running or waiting.", alertTable(data.live, "Move and price are at the moment the alert fired, measured from the last price before the headline.")));
+    recordBody.appendChild(section("How this is measured", "", h("ul", { class: "nm-notes" }, ...items)));
+    recordBody.appendChild(section("Caught while it was moving", "A headline the model scored 2 or more, then the price moved 5% or more away from where it was (10% for stocks under $1). Newest first; the 4-hour measurement is still running or waiting.", alertTable(data.live, "Move and price are at the moment the alert fired, measured from the last price before the headline.")));
+    root.appendChild(h("details", { class: "nm-recordfold", id: "nm-full-record" },
+      h("summary", { class: "nm-recordsummary" },
+        h("span", { class: "nm-recordstep", text: "6" }),
+        h("strong", { text: "Full research record" }),
+        h("span", { class: "nm-recordhint", text: "headline archive · distributions · replay · method — open ↓" })),
+      recordBody));
   }
 
   let started = false;
